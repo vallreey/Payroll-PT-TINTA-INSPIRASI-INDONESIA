@@ -24,7 +24,6 @@
         ['label' => 'Tracking Lokasi',    'icon' => 'tracking',   'route' => 'tracking.index',   'roles' => null],
         ['label' => 'Laporan',            'icon' => 'reports',    'route' => 'reports.index',    'roles' => $managers],
         ['label' => 'Manajemen Pengguna', 'icon' => 'users',      'route' => 'users.index',      'roles' => ['super_admin']],
-        ['label' => 'Settings',           'icon' => 'settings',   'route' => 'settings.index',   'roles' => ['super_admin']],
     ];
 
     $menu = array_filter($menu, fn ($m) => $m['roles'] === null || in_array($user->role, $m['roles'], true));

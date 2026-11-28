@@ -3,7 +3,7 @@
 
     $query = request()->query();
     $tabs = ['terbaru' => 'Terbaru', 'disetujui' => 'Disetujui', 'ditolak' => 'Ditolak'];
-    $jenisOptions = ['cuti' => 'Cuti', 'izin' => 'Izin', 'sakit' => 'Sakit'];
+    $jenisOptions = $types->pluck('nama', 'kode')->all();
     $stateLabel = ['pending' => ['Menunggu', 'text-amber-600'], 'approved' => ['Disetujui', 'text-green-600'], 'rejected' => ['Ditolak', 'text-red-600']];
     $dateValue = $filters['date']?->toDateString() ?? '';
     $fmt = fn ($d) => $d->locale('id')->translatedFormat('j F Y');
@@ -38,7 +38,15 @@
     <section class="min-w-0 rounded-2xl bg-white p-5 shadow-card sm:p-6" aria-labelledby="leave-heading"
              x-data="{ detail: null, rejectUrl: null, rejectName: '' }"
              @keydown.escape.window="detail = null; rejectUrl = null">
-        <h2 id="leave-heading" class="text-base font-semibold text-gray-900">{{ $isManager ? 'Persetujuan Izin & Cuti' : 'Riwayat Pengajuan' }}</h2>
+        <div class="flex items-center justify-between gap-3">
+            <h2 id="leave-heading" class="text-base font-semibold text-gray-900">{{ $isManager ? 'Persetujuan Izin & Cuti' : 'Riwayat Pengajuan' }}</h2>
+            @if ($canManageSettings)
+                <a href="{{ route('settings.leaves.index') }}" title="Pengaturan izin & cuti" aria-label="Pengaturan izin dan cuti"
+                   class="flex size-10 shrink-0 items-center justify-center rounded-lg border border-gray-200 text-gray-500 hover:bg-gray-50 hover:text-blue-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500">
+                    <x-icon name="settings" size="size-5" />
+                </a>
+            @endif
+        </div>
 
         {{-- Tab status --}}
         <nav class="mt-5 inline-flex rounded-xl bg-sky-50 p-1" aria-label="Status pengajuan">

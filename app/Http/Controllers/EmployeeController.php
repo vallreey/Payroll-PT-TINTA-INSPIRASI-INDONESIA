@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Requests\EmployeeRequest;
 use App\Models\Department;
 use App\Models\Employee;
+use App\Models\LeaveSetting;
 use App\Models\User;
 use App\Services\EmployeeService;
 use App\Support\SimpleXlsx;
@@ -28,9 +29,7 @@ class EmployeeController extends Controller
     // Nilai filter Status: tiga jenis kepegawaian + karyawan nonaktif
     private const STATUS_FILTERS = ['tetap', 'kontrak', 'percobaan', 'nonaktif'];
 
-    public function __construct(private EmployeeService $employees)
-    {
-    }
+    public function __construct(private EmployeeService $employees) {}
 
     // Daftar karyawan dengan kartu ringkasan Status dan Gender
     public function index(Request $request): View
@@ -166,6 +165,7 @@ class EmployeeController extends Controller
             'departments' => Department::query()->orderBy('nama_departemen')->get(['id_departemen', 'nama_departemen']),
             'supervisors' => $supervisors,
             'canChooseRole' => Gate::allows('chooseRole', Employee::class),
+            'defaultLeaveQuota' => LeaveSetting::current()->kuota_tahunan_default,
         ];
     }
 
