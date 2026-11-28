@@ -33,17 +33,18 @@
                 <h2 class="font-semibold text-gray-900">Foto Profil</h2>
                 <p class="mt-1 text-xs text-gray-500">Foto yang digunakan sebagai identitas akun Anda.</p>
                 <div class="mt-5 flex flex-col gap-5 sm:flex-row sm:items-center">
-                    <div style="width: 80px; height: 80px; min-width: 80px; flex-shrink: 0; overflow: hidden; border-radius: 50%; border: 1px solid #e5e7eb; background: #f9fafb; display: flex; align-items: center; justify-content: center;">
-
-                        @if ($user->foto_profil)
-                            <img
+                    <div class="flex size-20 shrink-0 items-center justify-center overflow-hidden rounded-full border border-gray-200 bg-gray-50">
+                        <img
+                            id="foto-profil-preview"
+                            @if ($user->foto_profil)
                                 src="{{ asset('storage/'.ltrim($user->foto_profil, '/')) }}"
-                                alt="Foto Profil"
-                                style="display: block; width: 100%; height: 100%; max-width: none; object-fit: cover;"
-                            >
-                        @else
+                            @endif
+                            alt="Pratinjau foto profil"
+                            class="{{ $user->foto_profil ? 'size-full object-cover' : 'hidden size-full object-cover' }}"
+                        >
+                        <div id="foto-profil-placeholder" class="{{ $user->foto_profil ? 'hidden' : '' }}">
                             <x-avatar :name="$user->nama_tampil" size="size-20" />
-                        @endif
+                        </div>
                     </div>
                     <div class="flex-1">
                         <label for="foto_profil" class="mb-2 block text-sm font-medium text-gray-700">
@@ -54,17 +55,18 @@
                             type="file"
                             id="foto_profil"
                             name="foto_profil"
-                            accept=".jpg,.jpeg,.png,.webp"
+                            accept="image/jpeg,image/png,image/webp"
                             class="block max-w-fit text-sm text-gray-600 file:mr-4 file:cursor-pointer file:rounded-lg file:border-0 file:bg-blue-50 file:px-4 file:py-2.5 file:text-sm file:font-medium file:text-blue-700 hover:file:bg-blue-100"
                         >
 
                         <p class="mt-2 text-xs text-gray-400">
-                            Format JPG, JPEG, PNG, WEBP. Maksimal 2 MB.
+                            Format JPG, JPEG, PNG, WEBP. Maksimal 2 MB. Foto akan dipotong persegi sebelum disimpan.
                         </p>
 
                         @error('foto_profil')
                             <p class="mt-1 text-xs text-red-600">{{ $message }}</p>
                         @enderror
+                        <p id="foto-profil-upload-error" role="alert" class="mt-2 hidden text-xs text-red-600"></p>
                     </div>
 
                 </div>
@@ -307,6 +309,41 @@
                 </button>
             </div>
         </form>
+
+        <dialog id="foto-profil-crop-dialog" aria-labelledby="foto-profil-crop-title"
+                class="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-2xl bg-white p-0 shadow-2xl backdrop:bg-gray-950/60">
+            <div class="p-5 sm:p-6">
+                <h2 id="foto-profil-crop-title" class="text-lg font-semibold text-gray-900">Atur Foto Profil</h2>
+                <p id="foto-profil-crop-instructions" class="mt-1 text-sm text-gray-500">
+                    Geser foto atau gunakan tombol panah untuk mengatur posisi. Gunakan penggeser untuk memperbesar atau memperkecil.
+                </p>
+
+                <div id="foto-profil-crop-viewport" role="img" aria-label="Area pemotongan foto profil. Gunakan tombol panah untuk menggeser."
+                     aria-describedby="foto-profil-crop-instructions" tabindex="0"
+                     class="relative mx-auto mt-5 size-60 touch-none cursor-grab overflow-hidden rounded-xl bg-gray-900 active:cursor-grabbing focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 sm:size-72">
+                    <img id="foto-profil-crop-image" alt="" draggable="false"
+                         class="pointer-events-none absolute left-0 top-0 max-w-none select-none">
+                </div>
+
+                <label for="profile-photo-zoom" class="mt-5 block text-sm font-medium text-gray-700">
+                    Perbesar / perkecil foto
+                </label>
+                <input id="profile-photo-zoom" type="range" min="1" max="3" step="0.01" value="1"
+                       class="mt-2 w-full accent-blue-600">
+                <p id="foto-profil-crop-error" role="alert" class="mt-2 hidden text-xs text-red-600"></p>
+
+                <div class="mt-6 flex justify-end gap-3">
+                    <button id="foto-profil-crop-cancel" type="button"
+                            class="min-h-10 rounded-lg border border-gray-300 px-4 text-sm font-medium text-gray-700 hover:bg-gray-50">
+                        Batal
+                    </button>
+                    <button id="foto-profil-crop-apply" type="button"
+                            class="min-h-10 rounded-lg bg-blue-600 px-4 text-sm font-medium text-white hover:bg-blue-700 disabled:cursor-wait disabled:opacity-60">
+                        Gunakan Foto
+                    </button>
+                </div>
+            </div>
+        </dialog>
     </div>
 
 </x-app-layout>

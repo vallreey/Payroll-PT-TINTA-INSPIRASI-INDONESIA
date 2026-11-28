@@ -367,9 +367,15 @@ if (config && root) {
                     employee.status === 'recent' ? '' : 'is-stale',
                     isSelected ? 'is-selected' : '',
                 ].filter(Boolean).join(' ')
+                const markerContent = employee.photo
+                    ? `<span class="employee-pin-fallback">${escapeHtml(initials)}</span><img src="${escapeHtml(employee.photo)}" alt="" draggable="false">`
+                    : escapeHtml(initials)
                 const marker = L.marker(coordinates, {
-                    icon: L.divIcon({ className: '', html: `<span class="${className}">${escapeHtml(initials)}</span>`, iconSize: [34, 34], iconAnchor: [17, 17] }),
+                    icon: L.divIcon({ className: '', html: `<span class="${className}">${markerContent}</span>`, iconSize: [34, 34], iconAnchor: [17, 17] }),
                 }).addTo(this.markerLayer)
+                marker.getElement()?.querySelector('img')?.addEventListener('error', (event) => {
+                    event.currentTarget.remove()
+                }, { once: true })
                 marker.setZIndexOffset(isSelected ? 1000 : 0)
                 marker.bindPopup(`<strong>${escapeHtml(employee.name)}</strong><br>${employee.status === 'recent' ? 'Pembaruan kurang dari 5 menit' : 'Pembaruan lebih dari 5 menit'}`)
                 marker.on('click', () => this.markerSelectHandler?.(employee.id))

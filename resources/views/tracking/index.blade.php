@@ -17,7 +17,9 @@
             #map-shell:fullscreen { display: flex; flex-direction: column; padding: 1rem; background: #f5f6fb; }
             #map-shell:fullscreen #tracking-map { flex: 1; min-height: 0; height: auto; }
             #map-shell:fullscreen > .map-legend { flex: none; }
-            .employee-pin { display: grid; width: 34px; height: 34px; place-items: center; border: 3px solid white; border-radius: 9999px; background: #2563eb; box-shadow: 0 2px 8px #0f172a55; color: white; font: 600 12px Poppins, sans-serif; }
+            .employee-pin { position: relative; display: grid; width: 34px; height: 34px; place-items: center; overflow: hidden; border: 3px solid white; border-radius: 9999px; background: #2563eb; box-shadow: 0 2px 8px #0f172a55; color: white; font: 600 12px Poppins, sans-serif; }
+            .employee-pin-fallback { position: absolute; inset: 0; display: grid; place-items: center; }
+            .employee-pin img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; border-radius: inherit; object-fit: cover; }
             .employee-pin.is-stale { background: #94a3b8; }
             .employee-pin.is-selected { outline: 3px solid #f59e0b; outline-offset: 2px; transform: scale(1.15); }
             .leaflet-popup-content-wrapper { border-radius: 12px; }

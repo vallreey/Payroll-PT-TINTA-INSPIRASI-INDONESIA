@@ -1,8 +1,10 @@
 import Alpine from 'alpinejs'
+import { initializeProfilePhotoCropper } from './profile-photo-cropper'
 
 // Jalankan Alpine
 window.Alpine = Alpine
 Alpine.start()
+initializeProfilePhotoCropper()
 
 const STORAGE_KEY = 'payroll_accessibility_settings'
 

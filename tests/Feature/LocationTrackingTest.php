@@ -7,8 +7,10 @@ use App\Models\LocationPlace;
 use App\Models\LocationTracking;
 use App\Models\Notifikasi;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
 use Tests\Concerns\CreatesAttendanceData;
 use Tests\TestCase;
 
@@ -90,6 +92,40 @@ class LocationTrackingTest extends TestCase
             ->getJson(route('tracking.data'))
             ->assertOk()
             ->assertJsonFragment(['name' => 'Nia Lapangan', 'status' => 'recent']);
+    }
+
+    public function test_tracking_data_uses_the_latest_saved_profile_photo(): void
+    {
+        Storage::fake('public');
+        Storage::disk('public')->put('profile/previous-photo.jpg', 'previous photo');
+
+        $employee = $this->makeEmployee('karyawan');
+        $employee->user->update(['foto_profil' => 'profile/previous-photo.jpg']);
+        $this->actingAs($employee->user)
+            ->put(route('profile.update'), [
+                'username' => $employee->user->username,
+                'email' => $employee->user->email,
+                'nama_lengkap' => $employee->nama_lengkap,
+                'foto_profil' => UploadedFile::fake()->image('profile-photo.jpg'),
+            ])
+            ->assertRedirect(route('profile.edit'))
+            ->assertSessionHasNoErrors();
+
+        $this->postJson(route('tracking.position'), [
+            'latitude' => -7.4243,
+            'longitude' => 109.2302,
+            'accuracy' => 18,
+        ])->assertCreated();
+
+        $savedPhoto = $employee->user->fresh()->foto_profil;
+        $this->assertNotNull($savedPhoto);
+        $this->assertNotSame('profile/previous-photo.jpg', $savedPhoto);
+        Storage::disk('public')->assertExists($savedPhoto);
+        Storage::disk('public')->assertMissing('profile/previous-photo.jpg');
+
+        $this->getJson(route('tracking.data'))
+            ->assertOk()
+            ->assertJsonPath('employees.0.photo', asset('storage/'.$savedPhoto));
     }
 
     public function test_entering_an_assigned_location_geofence_notifies_its_assigner_once(): void
