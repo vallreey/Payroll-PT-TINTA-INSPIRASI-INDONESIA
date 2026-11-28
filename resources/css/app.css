@@ -131,7 +131,6 @@ html[data-color-vision="tritanopia"] body {
     filter: url(#a11y-tritanopia);
 }
 
-/* Kontras tinggi */
 html.a11y-high-contrast body {
     background: #000 !important;
     color: #fff !important;
