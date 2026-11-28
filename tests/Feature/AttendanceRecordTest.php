@@ -200,7 +200,13 @@ class AttendanceRecordTest extends TestCase
     {
         $employee = $this->makeEmployee();
 
-        $this->actingAs($employee->user)->get(route('attendance.record'))->assertOk()->assertSee('Check-in sekarang');
+        $this->actingAs($employee->user)->get(route('attendance.record'))
+            ->assertOk()
+            ->assertSee('Check-in sekarang')
+            ->assertSee('Buka kamera')
+            ->assertSee('getUserMedia')
+            ->assertSee('attendance-location-map')
+            ->assertDontSee('capture="user"', false);
 
         $this->checkIn($employee->user);
         $this->actingAs($employee->user)->get(route('attendance.record'))->assertOk()->assertSee('Check-out sekarang');

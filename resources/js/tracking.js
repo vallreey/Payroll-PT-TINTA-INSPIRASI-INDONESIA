@@ -609,15 +609,15 @@ if (config && root) {
                 ? `${employee.location.latitude.toFixed(5)}, ${employee.location.longitude.toFixed(5)}`
                 : '-'
             const photo = employee.photo
-                ? `<img src="${escapeHtml(employee.photo)}" alt="" class="size-9 rounded-full object-cover">`
-                : `<span class="grid size-9 place-items-center rounded-full bg-blue-100 text-xs font-semibold text-blue-700">${escapeHtml(employee.name.slice(0, 1))}</span>`
+                ? `<img src="${escapeHtml(employee.photo)}" alt="" class="size-6 rounded-full object-cover sm:size-9">`
+                : `<span class="grid size-6 place-items-center rounded-full bg-blue-100 text-[10px] font-semibold text-blue-700 sm:size-9 sm:text-xs">${escapeHtml(employee.name.slice(0, 1))}</span>`
 
             return `<tr data-select-employee="${employee.id}" tabindex="0" role="button" aria-label="Pilih karyawan ${escapeHtml(employee.name)}" aria-pressed="${String(employee.id) === String(selectedEmployeeId)}" class="cursor-pointer outline-none transition-colors hover:bg-blue-50/70 focus-visible:bg-blue-50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500 ${String(employee.id) === String(selectedEmployeeId) ? 'bg-blue-50/70' : ''}">
-                <td class="px-4 py-3 sm:px-5"><span class="flex items-center gap-2.5 text-left">${photo}<span><span class="block font-medium text-gray-900">${escapeHtml(employee.name)}</span><span class="text-[10px] text-gray-500">${employee.location?.isSimulated ? 'Data simulasi' : 'Karyawan'}</span></span></span></td>
-                <td class="px-3 py-3 text-gray-600">${escapeHtml(employee.department)}</td>
-                <td class="px-3 py-3"><span class="block max-w-[130px] truncate text-gray-800">${escapeHtml(locationName)}</span><span class="text-[10px] text-gray-500">${escapeHtml(coordinates)}</span></td>
-                <td class="px-3 py-3">${statusBadge(employee)}</td>
-                <td class="whitespace-nowrap px-3 py-3 text-gray-600"><span class="block">${formatTime(employee.location?.updatedAt)}</span><span class="text-[10px] text-gray-400">${relativeTime(employee.location?.updatedAt)}</span></td>
+                <td class="w-[45%] px-2 py-2 sm:w-auto sm:px-5 sm:py-3"><span class="flex items-center gap-2 text-left">${photo}<span class="min-w-0"><span class="block max-w-[72px] truncate font-medium text-gray-900 sm:max-w-none">${escapeHtml(employee.name)}</span><span class="block truncate text-[9px] text-gray-500 sm:text-[10px]">${employee.location?.isSimulated ? 'Data simulasi' : 'Karyawan'}</span></span></span></td>
+                <td class="w-[25%] max-w-[72px] truncate px-2 py-2 text-gray-600 sm:w-auto sm:max-w-none sm:px-3 sm:py-3">${escapeHtml(employee.department)}</td>
+                <td class="w-[30%] px-2 py-2 sm:w-auto sm:px-3 sm:py-3"><span class="block max-w-[90px] truncate text-gray-800 sm:max-w-[130px]">${escapeHtml(locationName)}</span><span class="hidden text-[10px] text-gray-500 sm:block">${escapeHtml(coordinates)}</span></td>
+                <td class="hidden px-3 py-3 sm:table-cell">${statusBadge(employee)}</td>
+                <td class="hidden whitespace-nowrap px-3 py-3 text-gray-600 sm:table-cell"><span class="block">${formatTime(employee.location?.updatedAt)}</span><span class="text-[10px] text-gray-400">${relativeTime(employee.location?.updatedAt)}</span></td>
             </tr>`
         }).join('')
 

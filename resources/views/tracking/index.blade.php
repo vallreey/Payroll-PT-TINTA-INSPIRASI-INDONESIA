@@ -8,8 +8,12 @@
         <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
               integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
         <style>
-            #tracking-map { min-height: 390px; height: clamp(390px, 52vh, 560px); }
-            #journey-map { min-height: 300px; height: 45vh; }
+            #tracking-map { min-height: 220px; height: clamp(220px, 32vh, 320px); }
+            #journey-map { min-height: 220px; height: 35vh; }
+            @media (min-width: 640px) {
+                #tracking-map { min-height: 390px; height: clamp(390px, 52vh, 560px); }
+                #journey-map { min-height: 300px; height: 45vh; }
+            }
             #map-shell:fullscreen { display: flex; flex-direction: column; padding: 1rem; background: #f5f6fb; }
             #map-shell:fullscreen #tracking-map { flex: 1; min-height: 0; height: auto; }
             #map-shell:fullscreen > .map-legend { flex: none; }
@@ -48,7 +52,7 @@
         @vite('resources/js/tracking.js')
     @endpush
 
-    <div id="tracking-page" class="space-y-5">
+    <div id="tracking-page" class="space-y-4 sm:space-y-5">
         <section class="grid grid-cols-2 gap-3 sm:grid-cols-4" aria-label="Ringkasan tracking">
             <article class="rounded-2xl bg-white p-4 shadow-card sm:p-5">
                 <div class="flex items-center gap-3">
@@ -76,8 +80,8 @@
             </article>
         </section>
 
-        <section class="grid min-w-0 items-start gap-5 xl:grid-cols-[minmax(0,1.7fr)_minmax(300px,.8fr)]">
-            <div class="min-w-0 overflow-hidden rounded-2xl bg-white shadow-card">
+        <section class="grid min-w-0 items-start gap-4 sm:gap-5 xl:grid-cols-[minmax(0,1.7fr)_minmax(300px,.8fr)]">
+            <div class="relative z-0 isolate min-w-0 overflow-hidden rounded-2xl bg-white shadow-card">
                 <div class="flex flex-col gap-3 border-b border-gray-100 p-4 sm:p-5">
                     <div class="flex flex-wrap items-center justify-between gap-3">
                         <div>
@@ -112,8 +116,8 @@
                             <button id="save-place-open" type="button" class="rounded-lg border border-blue-200 px-3 py-2.5 text-xs font-medium text-blue-700 hover:bg-blue-50">+ Simpan lokasi</button>
                         </div>
                         <div class="flex flex-wrap items-center gap-2">
-                            <button id="assign-route" type="button" class="rounded-lg bg-blue-600 px-4 py-2.5 text-xs font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-gray-300">Tambah tujuan karyawan</button>
-                            <span id="assignment-message" class="text-xs text-gray-500" aria-live="polite">Pilih karyawan dan tujuan, atau klik peta untuk memilih titik.</span>
+                            <button id="assign-route" type="button" class="w-full rounded-lg bg-blue-600 px-4 py-2.5 text-xs font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-gray-300 sm:w-auto">Tambah tujuan karyawan</button>
+                            <span id="assignment-message" class="w-full text-[10px] text-gray-500 sm:w-auto sm:text-xs" aria-live="polite">Pilih karyawan dan tujuan, atau klik peta untuk memilih titik.</span>
                         </div>
                         <div id="employee-destinations" class="space-y-2" aria-live="polite"></div>
                     @else
@@ -131,7 +135,7 @@
                         <button id="fullscreen-map" type="button" class="rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs font-medium text-gray-700 shadow-sm hover:bg-gray-50" aria-label="Buka peta layar penuh">Layar penuh</button>
                     </div>
                     <div id="tracking-map" role="application" aria-label="Peta interaktif OpenStreetMap"></div>
-                <div class="map-legend flex flex-wrap items-center gap-4 border-t border-gray-100 px-4 py-3 text-[11px] text-gray-500 sm:px-5">
+                <div class="map-legend flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-gray-100 px-3 py-2 text-[10px] text-gray-500 sm:gap-4 sm:px-5 sm:py-3 sm:text-[11px]">
                     <span class="inline-flex items-center gap-1.5"><span class="size-2.5 rounded-full bg-green-600"></span>Mulai</span>
                     <span class="inline-flex items-center gap-1.5"><span class="size-2.5 rounded-full bg-amber-500"></span>Kunjungan</span>
                     <span class="inline-flex items-center gap-1.5"><span class="size-2.5 rounded-full bg-red-600"></span>Terakhir tercatat</span>
@@ -144,7 +148,7 @@
                 </div>
             </div>
 
-            <aside class="space-y-5">
+            <aside class="space-y-4 sm:space-y-5">
                 <section class="rounded-2xl bg-white p-4 shadow-card sm:p-5" aria-labelledby="activity-heading">
                     <div class="flex items-center justify-between">
                         <div><h2 id="activity-heading" class="font-semibold text-gray-900">Aktivitas lokasi</h2><p class="mt-1 text-xs text-gray-500">Pembaruan terbaru</p></div>
@@ -163,11 +167,11 @@
                                 <p class="mt-1 text-xs leading-5 text-gray-600">Uji pergerakan pada peta tanpa GPS. Titik simulasi selalu diberi label khusus.</p>
                             </div>
                         </div>
-                        <div class="mt-4 flex gap-2">
+                        <div class="mt-4 flex flex-col gap-2 sm:flex-row">
                             <label class="sr-only" for="simulation-employee">Karyawan simulasi</label>
-                            <select id="simulation-employee" class="min-w-0 flex-1 rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs"></select>
-                            <button id="toggle-simulation" type="button" class="shrink-0 rounded-lg bg-gray-900 px-3 py-2 text-xs font-semibold text-white hover:bg-gray-700">Mulai simulasi</button>
-                            <button id="reset-simulation" type="button" class="shrink-0 rounded-lg border border-red-200 bg-white px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-50">Reset Simulasi</button>
+                            <select id="simulation-employee" class="w-full min-w-0 flex-1 rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs sm:w-auto"></select>
+                            <button id="toggle-simulation" type="button" class="w-full shrink-0 rounded-lg bg-gray-900 px-3 py-2 text-xs font-semibold text-white hover:bg-gray-700 sm:w-auto">Mulai simulasi</button>
+                            <button id="reset-simulation" type="button" class="w-full shrink-0 rounded-lg border border-red-200 bg-white px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-50 sm:w-auto">Reset Simulasi</button>
                         </div>
                         <p id="simulation-status" class="mt-2 text-[11px] text-gray-500" aria-live="polite">Pilih karyawan untuk memulai.</p>
                     </section>
@@ -175,7 +179,7 @@
             </aside>
         </section>
 
-        <section class="grid items-start gap-5 xl:grid-cols-[minmax(0,1.4fr)_minmax(280px,.8fr)]">
+        <section class="grid items-start gap-4 sm:gap-5 xl:grid-cols-[minmax(0,1.4fr)_minmax(280px,.8fr)]">
             <section class="min-w-0 overflow-hidden rounded-2xl bg-white shadow-card" aria-labelledby="employees-heading">
                 <div class="flex flex-col gap-3 px-4 pb-3 pt-5 sm:flex-row sm:items-center sm:justify-between sm:px-5">
                     <div><h2 id="employees-heading" class="font-semibold text-gray-900">Daftar karyawan</h2><p class="mt-1 text-xs text-gray-500">Pilih nama untuk melihat jejak lokasinya.</p></div>
@@ -186,9 +190,15 @@
                     </div>
                 </div>
                 <div class="overflow-x-auto">
-                    <table class="w-full min-w-[620px] text-left text-xs">
+                    <table class="w-full min-w-[280px] text-left text-[10px] sm:min-w-[620px] sm:text-xs">
                         <thead class="bg-slate-100 text-gray-700">
-                            <tr><th class="px-4 py-3 font-medium sm:px-5">Karyawan</th><th class="px-3 py-3 font-medium">Divisi</th><th class="px-3 py-3 font-medium">Lokasi</th><th class="px-3 py-3 font-medium">Status</th><th class="px-3 py-3 font-medium">Update terakhir</th></tr>
+                            <tr>
+                                <th class="w-[45%] px-2 py-2 font-medium sm:w-auto sm:px-5 sm:py-3">Karyawan</th>
+                                <th class="w-[25%] px-2 py-2 font-medium sm:w-auto sm:px-3 sm:py-3">Divisi</th>
+                                <th class="w-[30%] px-2 py-2 font-medium sm:w-auto sm:px-3 sm:py-3">Lokasi</th>
+                                <th class="hidden px-3 py-3 font-medium sm:table-cell">Status</th>
+                                <th class="hidden px-3 py-3 font-medium sm:table-cell">Update terakhir</th>
+                            </tr>
                         </thead>
                         <tbody id="employee-list" class="divide-y divide-gray-100"></tbody>
                     </table>

@@ -28,6 +28,20 @@
                 <p class="mt-1 text-xs text-gray-500">Hubungi HRD untuk melengkapi data karyawan Anda.</p>
             </section>
         @else
+            @if ($mode !== 'selesai')
+                @push('styles')
+                    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+                          integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+                    <style>
+                        #attendance-location-map { min-height: 220px; height: clamp(220px, 32vh, 320px); }
+                    </style>
+                @endpush
+                @push('scripts')
+                    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+                            integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+                @endpush
+            @endif
+
             {{-- Status hari ini --}}
             <section class="rounded-2xl bg-white p-5 shadow-card" aria-labelledby="today-heading">
                 <h2 id="today-heading" class="text-sm font-semibold text-gray-900">Absensi hari ini</h2>
@@ -90,6 +104,19 @@
                         <p class="mt-3 text-sm" role="status" aria-live="polite"
                            :class="{ 'text-gray-500': loc === 'idle' || loc === 'loading', 'text-green-700': loc === 'ok', 'text-red-700': loc === 'error' }"
                            x-text="locMessage">Mengambil lokasi...</p>
+
+                        <div x-show="loc === 'ok'" x-cloak class="mt-4">
+                            <div id="attendance-location-map" role="application" aria-label="Peta lokasi absensi OpenStreetMap"
+                                 class="overflow-hidden rounded-xl border border-gray-100"></div>
+                            <p x-show="mapError" x-text="mapError" role="status" class="mt-2 text-xs text-amber-700"></p>
+                            <div class="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-gray-500">
+                                <span class="break-all">Koordinat: <span x-text="lat"></span>, <span x-text="lng"></span></span>
+                                <a :href="'https://www.openstreetmap.org/?mlat=' + lat + '&mlon=' + lng + '#map=17/' + lat + '/' + lng"
+                                   target="_blank" rel="noopener noreferrer" class="font-medium text-blue-600 hover:underline">
+                                    Buka di OpenStreetMap
+                                </a>
+                            </div>
+                        </div>
                     </section>
 
                     {{-- Langkah 2: foto --}}
@@ -98,16 +125,26 @@
                             <span class="flex size-6 items-center justify-center rounded-full bg-blue-600 text-xs text-white">2</span> Foto bukti kehadiran
                         </h2>
 
-                        <template x-if="preview">
-                            <img :src="preview" alt="Foto yang akan dikirim" class="mt-3 aspect-[4/3] w-full rounded-xl object-cover">
+                        <video x-ref="camera" x-show="cameraActive" x-cloak autoplay playsinline muted
+                               aria-label="Pratinjau kamera" class="mt-3 aspect-[4/3] w-full rounded-xl bg-gray-950 object-cover"></video>
+                        <template x-if="preview && !cameraActive">
+                            <img :src="preview" alt="Foto bukti kehadiran yang akan dikirim" class="mt-3 aspect-[4/3] w-full rounded-xl object-cover">
                         </template>
 
-                        <label for="foto"
-                               class="mt-3 flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-blue-400 bg-blue-50 px-4 py-4 text-sm font-medium text-blue-700 focus-within:outline-2 focus-within:outline-blue-500 hover:bg-blue-100">
-                            <x-icon name="camera" />
-                            <span x-text="preview ? 'Ambil ulang foto' : 'Ambil foto'">Ambil foto</span>
-                        </label>
-                        <input id="foto" name="foto" type="file" accept="image/*" capture="user" class="sr-only" @change="onPhoto($event)" x-ref="foto">
+                        <div class="mt-3 flex flex-col gap-2 sm:flex-row">
+                            <button type="button" @click="cameraActive ? capturePhoto() : startCamera()"
+                                    :disabled="cameraLoading || busy"
+                                    class="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-blue-400 bg-blue-50 px-4 text-sm font-medium text-blue-700 hover:bg-blue-100 focus-visible:outline-2 focus-visible:outline-blue-500 disabled:cursor-wait disabled:opacity-60">
+                                <x-icon name="camera" />
+                                <span x-text="cameraLoading ? 'Membuka kamera...' : cameraActive ? 'Ambil foto' : preview ? 'Ambil ulang foto' : 'Buka kamera'">Buka kamera</span>
+                            </button>
+                            <button type="button" x-show="cameraActive" @click="stopCamera()"
+                                    class="min-h-11 w-full rounded-xl border border-gray-200 px-4 text-sm text-gray-700 hover:bg-gray-50 sm:w-auto">
+                                Tutup kamera
+                            </button>
+                        </div>
+                        <input id="foto" name="foto" type="file" accept="image/jpeg" class="sr-only" tabindex="-1" aria-hidden="true" x-ref="foto">
+                        <p x-show="cameraError" x-text="cameraError" role="alert" class="mt-2 text-xs text-red-700"></p>
                         <p class="mt-2 text-xs text-red-700" x-show="photoError" x-text="photoError" x-cloak></p>
                     </section>
 
@@ -123,11 +160,138 @@
                     document.addEventListener('alpine:init', () => {
                         Alpine.data('attendanceCapture', () => ({
                             lat: null, lng: null, loc: 'idle', locMessage: 'Mengambil lokasi...',
-                            preview: null, photoError: '', busy: false,
+                            preview: null, photoError: '', cameraError: '', cameraLoading: false,
+                            cameraActive: false, cameraStream: null, locationMap: null, locationMarker: null,
+                            mapError: '', busy: false,
 
                             init() { this.getLocation(); },
 
-                            get ready() { return this.loc === 'ok' && !!this.preview && !this.busy; },
+                            destroy() {
+                                this.stopCamera();
+                                if (this.preview) { URL.revokeObjectURL(this.preview); }
+                                this.locationMap?.remove();
+                            },
+
+                            get ready() {
+                                return this.loc === 'ok' && !!this.preview && !this.busy && !this.cameraActive && !this.cameraLoading;
+                            },
+
+                            async startCamera() {
+                                this.cameraError = '';
+                                this.photoError = '';
+                                if (!window.isSecureContext) {
+                                    this.cameraError = 'Kamera hanya bisa digunakan lewat HTTPS atau localhost.';
+                                    return;
+                                }
+                                if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                                    this.cameraError = 'Browser ini tidak mendukung akses kamera. Gunakan browser terbaru.';
+                                    return;
+                                }
+
+                                this.cameraLoading = true;
+                                try {
+                                    this.cameraStream = await navigator.mediaDevices.getUserMedia({
+                                        video: {
+                                            facingMode: { ideal: 'user' },
+                                            width: { ideal: 1280 },
+                                            height: { ideal: 720 },
+                                        },
+                                        audio: false,
+                                    });
+                                    this.cameraActive = true;
+                                    this.$refs.camera.srcObject = this.cameraStream;
+                                    await this.$refs.camera.play();
+                                } catch (error) {
+                                    const cameraErrors = {
+                                        NotAllowedError: 'Izin kamera ditolak. Aktifkan izin kamera untuk situs ini lalu coba lagi.',
+                                        NotFoundError: 'Kamera tidak ditemukan pada perangkat ini.',
+                                        NotReadableError: 'Kamera sedang digunakan aplikasi lain. Tutup aplikasi tersebut lalu coba lagi.',
+                                        OverconstrainedError: 'Kamera tidak mendukung pengaturan yang diminta.',
+                                        SecurityError: 'Kamera hanya bisa digunakan lewat HTTPS atau localhost.',
+                                    };
+                                    this.cameraError = cameraErrors[error.name] ?? `Kamera gagal dibuka (${error.name || 'kesalahan tidak diketahui'}).`;
+                                    this.stopCamera();
+                                } finally {
+                                    this.cameraLoading = false;
+                                }
+                            },
+
+                            stopCamera() {
+                                if (this.cameraStream) {
+                                    this.cameraStream.getTracks().forEach((track) => track.stop());
+                                    this.cameraStream = null;
+                                }
+                                if (this.$refs.camera) {
+                                    this.$refs.camera.srcObject = null;
+                                }
+                                this.cameraActive = false;
+                            },
+
+                            async capturePhoto() {
+                                const video = this.$refs.camera;
+                                if (!this.cameraActive || !video.videoWidth || !video.videoHeight) {
+                                    this.photoError = 'Kamera belum siap. Tunggu pratinjau tampil lalu coba lagi.';
+                                    return;
+                                }
+                                if (typeof DataTransfer === 'undefined') {
+                                    this.photoError = 'Browser ini tidak mendukung pengiriman foto kamera. Gunakan browser terbaru.';
+                                    return;
+                                }
+
+                                const scale = Math.min(1, 1280 / Math.max(video.videoWidth, video.videoHeight));
+                                const canvas = document.createElement('canvas');
+                                canvas.width = Math.round(video.videoWidth * scale);
+                                canvas.height = Math.round(video.videoHeight * scale);
+                                const context = canvas.getContext('2d');
+                                if (!context) {
+                                    this.photoError = 'Foto tidak dapat diproses. Silakan ambil ulang.';
+                                    return;
+                                }
+                                context.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+                                const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.85));
+                                if (!blob) {
+                                    this.photoError = 'Foto tidak dapat diproses. Silakan ambil ulang.';
+                                    return;
+                                }
+
+                                const file = new File([blob], 'absensi.jpg', { type: 'image/jpeg' });
+                                const transfer = new DataTransfer();
+                                transfer.items.add(file);
+                                this.$refs.foto.files = transfer.files;
+                                if (this.preview) { URL.revokeObjectURL(this.preview); }
+                                this.preview = URL.createObjectURL(file);
+                                this.photoError = '';
+                                this.stopCamera();
+                            },
+
+                            updateLocationMap() {
+                                if (!window.L) {
+                                    this.mapError = 'Peta OpenStreetMap tidak dapat dimuat. Koordinat GPS tetap tersimpan.';
+                                    return;
+                                }
+
+                                const point = [Number(this.lat), Number(this.lng)];
+                                try {
+                                    if (!this.locationMap) {
+                                        this.locationMap = L.map('attendance-location-map', {
+                                            scrollWheelZoom: false,
+                                        }).setView(point, 16);
+                                        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                                            maxZoom: 19,
+                                            attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+                                        }).addTo(this.locationMap);
+                                        this.locationMarker = L.marker(point).addTo(this.locationMap);
+                                    } else {
+                                        this.locationMap.setView(point, 16);
+                                        this.locationMarker.setLatLng(point);
+                                        this.locationMap.invalidateSize({ pan: false });
+                                    }
+                                    this.mapError = '';
+                                } catch (error) {
+                                    this.mapError = `Peta OpenStreetMap gagal ditampilkan (${error.message}). Koordinat GPS tetap tersimpan.`;
+                                }
+                            },
 
                             getLocation() {
                                 if (!window.isSecureContext) {
@@ -148,6 +312,7 @@
                                         this.lng = pos.coords.longitude.toFixed(7);
                                         this.loc = 'ok';
                                         this.locMessage = 'Lokasi ditemukan (akurasi ±' + Math.round(pos.coords.accuracy) + ' m).';
+                                        this.$nextTick(() => this.updateLocationMap());
                                     },
                                     (err) => {
                                         this.loc = 'error';
@@ -160,52 +325,10 @@
                                 );
                             },
 
-                            async onPhoto(event) {
-                                const file = event.target.files[0];
-                                this.photoError = '';
-                                if (!file) { return; }
-                                if (!file.type.startsWith('image/')) {
-                                    this.photoError = 'File harus berupa foto.';
-                                    event.target.value = '';
-                                    this.preview = null;
-                                    return;
-                                }
-                                // Perkecil foto (maks 1280px) agar unggahan cepat dan hemat kuota.
-                                try {
-                                    const blob = await this.shrink(file);
-                                    if (blob) {
-                                        const small = new File([blob], 'absensi.jpg', { type: 'image/jpeg' });
-                                        const transfer = new DataTransfer();
-                                        transfer.items.add(small);
-                                        event.target.files = transfer.files;
-                                        this.preview = URL.createObjectURL(small);
-                                        return;
-                                    }
-                                } catch (e) { /* pakai foto asli */ }
-                                this.preview = URL.createObjectURL(file);
-                            },
-
-                            shrink(file) {
-                                return new Promise((resolve) => {
-                                    const img = new Image();
-                                    const url = URL.createObjectURL(file);
-                                    img.onload = () => {
-                                        const scale = Math.min(1, 1280 / Math.max(img.width, img.height));
-                                        const canvas = document.createElement('canvas');
-                                        canvas.width = Math.round(img.width * scale);
-                                        canvas.height = Math.round(img.height * scale);
-                                        canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
-                                        URL.revokeObjectURL(url);
-                                        canvas.toBlob((b) => resolve(b), 'image/jpeg', 0.8);
-                                    };
-                                    img.onerror = () => { URL.revokeObjectURL(url); resolve(null); };
-                                    img.src = url;
-                                });
-                            },
-
                             onSubmit(event) {
                                 if (!this.ready) { event.preventDefault(); return; }
                                 this.busy = true;
+                                this.stopCamera();
                             },
                         }));
                     });
