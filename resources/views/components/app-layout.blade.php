@@ -105,17 +105,88 @@
                 {{-- Slot opsional untuk kontrol khusus halaman (mis. rentang tanggal) --}}
                 {{ $actions ?? '' }}
 
-                @if ($hasRoute('notifications.index'))
-                    <a href="{{ route('notifications.index') }}" aria-label="Notifikasi"
-                       class="flex size-11 items-center justify-center rounded-full border border-blue-400 bg-white text-gray-800 hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-blue-500">
+                <div class="relative" x-data="{ open: false, items: [], loaded: false, loading: false, hasMore: true, error: '', endpoint: {{ Illuminate\Support\Js::from(route('notifications.index')) }}, async loadMore() {
+                    if (this.loading || !this.hasMore) return
+                    this.loading = true
+                    this.error = ''
+                    const endpoint = new URL(this.endpoint, window.location.origin)
+                    const cursor = this.items.at(-1)?.id
+                    if (cursor) endpoint.searchParams.set('before', cursor)
+                    try {
+                        const response = await fetch(endpoint, { headers: { Accept: 'application/json' } })
+                        const result = await response.json()
+                        if (!response.ok) throw new Error(result.message || 'Permintaan notifikasi gagal.')
+                        this.items.push(...result.items)
+                        this.hasMore = result.hasMore
+                        this.loaded = true
+                    } catch (requestError) {
+                        this.error = 'Notifikasi tidak dapat dimuat. Silakan coba lagi.'
+                        console.error(requestError)
+                    } finally {
+                        this.loading = false
+                    }
+                } }" @click.outside="open = false" @keydown.escape.stop="open = false">
+                    <button type="button" @click="open = !open; if (open && !loaded) loadMore()"
+                            :aria-expanded="open.toString()" aria-haspopup="true" aria-controls="header-notifications-dropdown"
+                            aria-label="Notifikasi{{ $notificationUnreadCount > 0 ? ', '.$notificationUnreadCount.' belum dibaca' : '' }}"
+                            class="relative flex size-11 items-center justify-center rounded-full border border-blue-400 bg-white text-gray-800 hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-blue-500">
                         <x-icon name="bell" />
-                    </a>
-                @else
-                    <span aria-disabled="true" title="Notifikasi belum tersedia"
-                          class="flex size-11 cursor-not-allowed items-center justify-center rounded-full border border-blue-200 bg-white text-gray-400">
-                        <x-icon name="bell" />
-                    </span>
-                @endif
+                        @if ($notificationUnreadCount > 0)
+                            <span class="absolute -right-1 -top-1 flex min-h-5 min-w-5 items-center justify-center rounded-full bg-blue-600 px-1 text-[10px] font-semibold text-white" aria-hidden="true">
+                                {{ $notificationUnreadCount > 99 ? '99+' : $notificationUnreadCount }}
+                            </span>
+                        @endif
+                    </button>
+
+                    <section id="header-notifications-dropdown" x-cloak x-show="open" x-transition
+                             class="fixed right-4 top-16 z-50 w-[calc(100vw-3rem)] overflow-hidden rounded-xl bg-white shadow-xl ring-1 ring-gray-200 sm:absolute sm:right-0 sm:top-full sm:mt-2 sm:w-96"
+                             aria-label="Notifikasi terbaru">
+                        <header class="flex items-center justify-between border-b border-gray-100 px-4 py-3">
+                            <div>
+                                <h2 class="text-sm font-semibold text-gray-900">Notifikasi</h2>
+                                <p class="mt-0.5 text-[11px] text-gray-500">Pembaruan aktivitas akun Anda</p>
+                            </div>
+                            @if ($notificationUnreadCount > 0)
+                                <span class="rounded-full bg-blue-50 px-2 py-1 text-[10px] font-medium text-blue-700">{{ $notificationUnreadCount }} belum dibaca</span>
+                            @endif
+                        </header>
+
+                        <div class="max-h-[min(65vh,28rem)] overflow-y-auto p-2">
+                            <p x-show="loading && items.length === 0" class="px-3 py-8 text-center text-xs text-gray-500">Memuat notifikasi…</p>
+                            <p x-show="loaded && items.length === 0 && !loading" class="px-3 py-8 text-center text-xs text-gray-500">Belum ada notifikasi.</p>
+                            <ul class="space-y-1">
+                                <template x-for="notification in items" :key="notification.id">
+                                    <li>
+                                        <a :href="notification.url" @click="open = false"
+                                           :class="notification.read ? 'bg-white hover:bg-gray-50' : 'bg-blue-50/60 hover:bg-blue-50'"
+                                           class="block rounded-lg px-3 py-3 focus-visible:outline-2 focus-visible:outline-blue-500">
+                                            <span class="flex items-start gap-2">
+                                                <span :class="notification.read ? 'bg-gray-200' : 'bg-blue-500'" class="mt-1.5 size-2 shrink-0 rounded-full" aria-hidden="true"></span>
+                                                <span class="min-w-0 flex-1">
+                                                    <span class="flex items-start justify-between gap-2">
+                                                        <span x-text="notification.title" class="text-xs font-semibold text-gray-900"></span>
+                                                        <span x-text="notification.typeLabel" class="shrink-0 rounded-full bg-gray-100 px-2 py-0.5 text-[9px] font-medium text-gray-600"></span>
+                                                    </span>
+                                                    <span x-text="notification.message" class="mt-1 block break-words text-[11px] leading-relaxed text-gray-600"></span>
+                                                    <span x-text="notification.createdAt" class="mt-1.5 block text-[10px] text-gray-400"></span>
+                                                </span>
+                                            </span>
+                                        </a>
+                                    </li>
+                                </template>
+                            </ul>
+                            <p x-show="error" x-text="error" role="alert" class="px-3 py-2 text-center text-[11px] text-red-600"></p>
+                        </div>
+
+                        <footer class="border-t border-gray-100 p-2">
+                            <button type="button" x-show="hasMore" @click="loadMore()" :disabled="loading"
+                                    class="min-h-10 w-full rounded-lg px-3 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-50 disabled:cursor-wait disabled:text-gray-400">
+                                <span x-text="loading ? 'Memuat…' : 'Tampilkan lebih banyak'"></span>
+                            </button>
+                            <p x-show="loaded && !hasMore && items.length > 0" class="py-2 text-center text-[10px] text-gray-400">Semua notifikasi telah ditampilkan.</p>
+                        </footer>
+                    </section>
+                </div>
 
                 {{-- Avatar + menu akun --}}
                 <div class="relative" x-data="{ menu: false }" @keydown.escape="menu = false" @click.outside="menu = false">
