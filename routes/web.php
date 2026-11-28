@@ -8,6 +8,7 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\EmployeeController;
 use App\Http\Controllers\LeaveController;
 use App\Http\Controllers\LocationTrackingController;
+use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\PayrollController;
 use App\Http\Controllers\UserController;
 use App\Http\Middleware\EnsureAccountIsActive;
@@ -43,6 +44,10 @@ Route::middleware(['auth', EnsureAccountIsActive::class])->group(function () {
 
     // Dashboard — tampilan menyesuaikan role (lihat DashboardController)
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
+    Route::get('/notifications', [NotificationController::class, 'index'])
+        ->middleware('throttle:60,1')->name('notifications.index');
+    Route::get('/notifications/{notification}/open', [NotificationController::class, 'open'])
+        ->whereNumber('notification')->name('notifications.open');
 
     // ---------- Absensi ----------
     // Pemantauan & persetujuan (web). URL lama /attendance tetap hidup sebagai alamat yang sama.

@@ -14,9 +14,7 @@ class ApprovalService
 {
     public const APPROVER_ROLES = ['super_admin', 'hrd', 'direktur', 'supervisor'];
 
-    public function __construct(private NotificationService $notifications)
-    {
-    }
+    public function __construct(private NotificationService $notifications) {}
 
     /**
      * Penerima notifikasi saat karyawan mengirim absensi: atasan langsung bila ada,
@@ -133,6 +131,7 @@ class ApprovalService
                 'Absensi '.$kata,
                 "Absensi Anda tanggal {$tanggal} telah {$kata} oleh {$oleh}.",
                 'absensi',
+                route('attendance.index', [], false),
             );
         }
     }
