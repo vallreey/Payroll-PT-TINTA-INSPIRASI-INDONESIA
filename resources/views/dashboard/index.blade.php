@@ -23,8 +23,8 @@
 <x-app-layout title="Dashboard">
 
     <x-slot:heading>
-        <h1 class="font-display truncate text-base font-semibold text-[#1A1B23] sm:text-xl lg:text-2xl">Selamat {{ $greeting }}, {{ $user->nama_tampil }} <span aria-hidden="true">👋</span></h1>
-        <p class="mt-0.5 truncate text-xs text-[#64748B]">Hari ini {{ $dateLabel }}.</p>
+        <h1 class="font-display wrap-break-words text-base font-semibold text-[#1A1B23] sm:text-xl lg:text-2xl">Selamat {{ $greeting }}, {{ $user->nama_tampil }} <span aria-hidden="true">👋</span></h1>
+        <p class="mt-0.5 text-[10px] text-[#64748B] sm:text-xs">Hari ini {{ $dateLabel }}.</p>
     </x-slot:heading>
 
     {{-- ================= KARTU STATISTIK (2x2 di mobile) ================= --}}
@@ -283,28 +283,29 @@
 
             {{-- Leave Schedule: izin/cuti/sakit yang disetujui dan belum berakhir --}}
             <section x-data="{ filter: 'all' }" class="rounded-lg border border-[#E2E8F0] bg-white p-4 shadow-sm sm:p-5" aria-labelledby="schedule-heading">
-                <div class="flex items-center justify-between gap-3">
+                <div class="flex flex-wrap items-center justify-between gap-3">
                     <h2 id="schedule-heading" class="font-display text-base font-semibold tabular-nums text-[#1A1B23]">Leave Schedule ({{ $scheduleTotal }})</h2>
-                    @if ($has('leaves.index'))
-                        <a href="{{ route('leaves.index') }}" aria-label="Buka halaman izin dan cuti"
-                           class="inline-flex size-9 shrink-0 items-center justify-center rounded border border-[#E2E8F0] bg-white text-[#64748B] hover:bg-slate-50 hover:text-[#1D4ED8] focus-visible:outline-2 focus-visible:outline-[#1D4ED8]">
-                            <x-icon name="calendar" size="size-4" />
-                        </a>
-                    @else
-                        <span aria-disabled="true" title="Halaman izin dan cuti belum tersedia"
-                              class="inline-flex size-9 shrink-0 cursor-default items-center justify-center rounded border border-[#E2E8F0] text-slate-300">
-                            <x-icon name="calendar" size="size-4" />
-                        </span>
-                    @endif
-                </div>
-
-                <div class="mt-3 grid grid-cols-4 gap-1 rounded-md border border-[#E2E8F0] bg-[#F8FAFC] p-1 text-xs" role="group" aria-label="Filter jenis">
-                    @foreach (['all' => 'All', 'cuti' => 'Cuti', 'izin' => 'Izin', 'sakit' => 'Sakit'] as $key => $label)
-                        <button type="button" @click="filter = '{{ $key }}'"
-                                :aria-pressed="(filter === '{{ $key }}').toString()"
-                                :class="filter === '{{ $key }}' ? 'bg-[#1D4ED8] text-white font-semibold' : 'text-[#64748B] hover:text-[#1A1B23] font-medium'"
-                                class="rounded py-1.5 px-2 text-center focus-visible:outline-2 focus-visible:outline-[#1D4ED8]">{{ $label }}</button>
-                    @endforeach
+                    <div class="flex flex-wrap items-center gap-2">
+                        <div class="grid grid-cols-4 gap-1 rounded-md border border-[#E2E8F0] bg-[#F8FAFC] p-1 text-xs" role="group" aria-label="Filter jenis">
+                            @foreach (['all' => 'All', 'cuti' => 'Cuti', 'izin' => 'Izin', 'sakit' => 'Sakit'] as $key => $label)
+                                <button type="button" @click="filter = '{{ $key }}'"
+                                        :aria-pressed="(filter === '{{ $key }}').toString()"
+                                        :class="filter === '{{ $key }}' ? 'bg-[#1D4ED8] text-white font-semibold' : 'text-[#64748B] hover:text-[#1A1B23] font-medium'"
+                                        class="rounded px-2 py-1.5 text-center focus-visible:outline-2 focus-visible:outline-[#1D4ED8]">{{ $label }}</button>
+                            @endforeach
+                        </div>
+                        @if ($has('leaves.index'))
+                            <a href="{{ route('leaves.index') }}" aria-label="Buka halaman izin dan cuti"
+                               class="inline-flex size-9 shrink-0 items-center justify-center rounded border border-[#E2E8F0] bg-white text-[#64748B] hover:bg-slate-50 hover:text-[#1D4ED8] focus-visible:outline-2 focus-visible:outline-[#1D4ED8]">
+                                <x-icon name="calendar" size="size-4" />
+                            </a>
+                        @else
+                            <span aria-disabled="true" title="Halaman izin dan cuti belum tersedia"
+                                  class="inline-flex size-9 shrink-0 cursor-default items-center justify-center rounded border border-[#E2E8F0] text-slate-300">
+                                <x-icon name="calendar" size="size-4" />
+                            </span>
+                        @endif
+                    </div>
                 </div>
 
                 @if ($schedules->isNotEmpty())

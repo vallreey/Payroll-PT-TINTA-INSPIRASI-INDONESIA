@@ -1,7 +1,13 @@
 <x-app-layout title="Tracking Lokasi">
     <x-slot:heading>
-        <h1 class="font-display truncate text-base font-semibold text-[#1A1B23] sm:text-xl lg:text-2xl">Tracking Lokasi</h1>
-        <p class="mt-0.5 truncate text-xs text-[#64748B]">Pantau pembaruan lokasi GPS yang dibagikan oleh karyawan.</p>
+        <div class="flex flex-wrap items-center gap-2">
+            <h1 class="font-display text-base font-semibold text-[#1A1B23] sm:text-xl lg:text-2xl">Tracking Lokasi</h1>
+            <span class="inline-flex items-center gap-1.5 rounded-full bg-green-50 px-2.5 py-1 text-[10px] font-medium text-green-700">
+                <span class="size-1.5 animate-pulse rounded-full bg-green-500"></span>
+                Live GPS
+            </span>
+        </div>
+        <p class="mt-0.5 text-xs text-[#64748B]">Pantau pembaruan lokasi GPS yang dibagikan oleh karyawan.</p>
     </x-slot:heading>
 
     @push('styles')
@@ -17,7 +23,9 @@
             #map-shell:fullscreen { display: flex; flex-direction: column; padding: 1rem; background: #f5f6fb; }
             #map-shell:fullscreen #tracking-map { flex: 1; min-height: 0; height: auto; }
             #map-shell:fullscreen > .map-legend { flex: none; }
-            .employee-pin { display: grid; width: 34px; height: 34px; place-items: center; border: 3px solid white; border-radius: 9999px; background: #2563eb; box-shadow: 0 2px 8px #0f172a55; color: white; font: 600 12px Poppins, sans-serif; }
+            .employee-pin { position: relative; display: grid; width: 34px; height: 34px; place-items: center; overflow: hidden; border: 3px solid white; border-radius: 9999px; background: #2563eb; box-shadow: 0 2px 8px #0f172a55; color: white; font: 600 12px Poppins, sans-serif; }
+            .employee-pin-fallback { position: absolute; inset: 0; display: grid; place-items: center; }
+            .employee-pin img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; border-radius: inherit; object-fit: cover; }
             .employee-pin.is-stale { background: #94a3b8; }
             .employee-pin.is-selected { outline: 3px solid #f59e0b; outline-offset: 2px; transform: scale(1.15); }
             .leaflet-popup-content-wrapper { border-radius: 12px; }
@@ -42,6 +50,7 @@
                 'assignment' => route('tracking.assignment'),
                 'assignmentPrefix' => url('/tracking-lokasi/assignment').'/',
                 'places' => route('tracking.places.store'),
+                'placePrefix' => url('/tracking-lokasi/places').'/',
                 'search' => route('tracking.search'),
                 'reverse' => route('tracking.reverse'),
                 'route' => route('tracking.route'),
@@ -56,21 +65,29 @@
 
     <div id="tracking-page" class="space-y-4 sm:space-y-5">
         <section class="grid grid-cols-2 gap-3 sm:grid-cols-4" aria-label="Ringkasan tracking">
-            <article class="flex items-center gap-3 rounded-lg border border-[#E2E8F0] bg-white p-3.5 shadow-sm sm:p-5">
-                <span class="grid size-10 shrink-0 place-items-center rounded-full bg-[#EEF2FF]"><img src="{{ asset('images/ic_baseline-people.png') }}" alt="" class="size-5"></span>
-                <div class="min-w-0"><p class="truncate text-xs text-[#64748B]">Dipantau</p><p id="employee-count" class="font-display text-xl font-bold tabular-nums text-[#1A1B23]">0</p></div>
+            <article class="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-card sm:p-5">
+                <div class="flex items-center gap-3">
+                    <span class="grid size-10 place-items-center rounded-xl bg-indigo-50"><img src="{{ asset('images/ic_baseline-people.png') }}" alt="" class="size-5"></span>
+                    <div><p class="text-[10px] font-medium uppercase tracking-wide text-gray-500">Karyawan dipantau</p><p id="employee-count" class="text-xl font-semibold text-gray-900">0</p></div>
+                </div>
             </article>
-            <article class="flex items-center gap-3 rounded-lg border border-[#E2E8F0] bg-white p-3.5 shadow-sm sm:p-5">
-                <span class="grid size-10 shrink-0 place-items-center rounded-full bg-[#DCFCE7]"><span class="size-3 rounded-full bg-[#16A34A]"></span></span>
-                <div class="min-w-0"><p class="truncate text-xs text-[#64748B]">Update &lt;5m</p><p id="recent-count" class="font-display text-xl font-bold tabular-nums text-[#1A1B23]">0</p></div>
+            <article class="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-card sm:p-5">
+                <div class="flex items-center gap-3">
+                    <span class="grid size-10 place-items-center rounded-xl bg-green-50"><span class="size-3 rounded-full bg-green-500"></span></span>
+                    <div><p class="text-[10px] font-medium uppercase tracking-wide text-gray-500">Pembaruan &lt;5 menit</p><p id="recent-count" class="text-xl font-semibold text-gray-900">0</p></div>
+                </div>
             </article>
-            <article class="flex items-center gap-3 rounded-lg border border-[#E2E8F0] bg-white p-3.5 shadow-sm sm:p-5">
-                <span class="grid size-10 shrink-0 place-items-center rounded-full bg-[#FEF3C7]"><img src="{{ asset('images/lokasi2.png') }}" alt="" class="size-5"></span>
-                <div class="min-w-0"><p class="truncate text-xs text-[#64748B]">Tujuan aktif</p><p id="assignment-count" class="font-display text-xl font-bold tabular-nums text-[#1A1B23]">0</p></div>
+            <article class="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-card sm:p-5">
+                <div class="flex items-center gap-3">
+                    <span class="grid size-10 place-items-center rounded-xl bg-amber-50"><img src="{{ asset('images/lokasi2.png') }}" alt="" class="size-5"></span>
+                    <div><p class="text-[10px] font-medium uppercase tracking-wide text-gray-500">Tujuan aktif</p><p id="assignment-count" class="text-xl font-semibold text-gray-900">0</p></div>
+                </div>
             </article>
-            <article class="flex items-center gap-3 rounded-lg border border-[#E2E8F0] bg-white p-3.5 shadow-sm sm:p-5">
-                <span class="grid size-10 shrink-0 place-items-center rounded-full bg-[#DBEAFE]"><img src="{{ asset('images/buildinglokasi.png') }}" alt="" class="size-5"></span>
-                <div class="min-w-0"><p class="truncate text-xs text-[#64748B]">Tersimpan</p><p id="place-count" class="font-display text-xl font-bold tabular-nums text-[#1A1B23]">0</p></div>
+            <article class="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-card sm:p-5">
+                <div class="flex items-center gap-3">
+                    <span class="grid size-10 place-items-center rounded-xl bg-blue-50"><img src="{{ asset('images/buildinglokasi.png') }}" alt="" class="size-5"></span>
+                    <div><p class="text-[10px] font-medium uppercase tracking-wide text-gray-500">Lokasi tersimpan</p><p id="place-count" class="text-xl font-semibold text-gray-900">0</p></div>
+                </div>
             </article>
         </section>
 
@@ -113,6 +130,7 @@
                             <button type="button" onclick="document.getElementById('save-place-open').click()" class="h-10 rounded border border-[#1D4ED8] px-3 text-[13px] font-semibold text-[#1D4ED8] hover:bg-[#EFF6FF] md:hidden">+ Simpan lokasi</button>
                             <button id="assign-route" type="button" class="h-10 rounded bg-[#1D4ED8] px-4 text-[13px] font-semibold text-white hover:bg-blue-800 disabled:cursor-not-allowed disabled:bg-slate-300 md:w-auto md:text-xs">Tambah tujuan</button>
                             <span id="assignment-message" class="col-span-2 text-xs text-[#64748B] md:w-auto" aria-live="polite">Pilih karyawan dan tujuan, atau klik peta untuk memilih titik.</span>
+                            <span id="route-summary" class="col-span-2 text-xs font-medium text-[#1D4ED8] md:w-auto" aria-live="polite"></span>
                         </div>
                         <div id="employee-destinations" class="space-y-2" aria-live="polite"></div>
                     @else
@@ -147,7 +165,7 @@
                 <section class="rounded-lg border border-[#E2E8F0] bg-white p-4 shadow-sm sm:p-5" aria-labelledby="activity-heading">
                     <div class="flex items-start justify-between gap-2">
                         <div><h2 id="activity-heading" class="font-display text-base font-semibold text-[#1A1B23]">Aktivitas lokasi</h2><p class="mt-0.5 text-xs text-[#64748B]">Pembaruan terbaru</p></div>
-                        <span class="text-right text-xs text-[#64748B]">Status GPS</span>
+                        <span class="max-w-36 text-right text-[10px] text-[#64748B] sm:max-w-none sm:text-xs">Status berdasarkan waktu pembaruan GPS</span>
                     </div>
                     <ul id="activity-list" class="mt-3 max-h-[250px] divide-y divide-[#E2E8F0] overflow-y-auto"></ul>
                     <p id="activity-empty" class="mt-3 hidden rounded-md border border-[#E2E8F0] bg-[#F8FAFC] p-5 text-center text-sm text-[#64748B]">Belum ada lokasi yang dibagikan.</p>

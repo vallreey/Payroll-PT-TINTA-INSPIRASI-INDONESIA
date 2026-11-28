@@ -7,8 +7,11 @@ use App\Models\LocationPlace;
 use App\Models\LocationTracking;
 use App\Models\Notifikasi;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request as ClientRequest;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
 use Tests\Concerns\CreatesAttendanceData;
 use Tests\TestCase;
 
@@ -90,6 +93,40 @@ class LocationTrackingTest extends TestCase
             ->getJson(route('tracking.data'))
             ->assertOk()
             ->assertJsonFragment(['name' => 'Nia Lapangan', 'status' => 'recent']);
+    }
+
+    public function test_tracking_data_uses_the_latest_saved_profile_photo(): void
+    {
+        Storage::fake('public');
+        Storage::disk('public')->put('profile/previous-photo.jpg', 'previous photo');
+
+        $employee = $this->makeEmployee('karyawan');
+        $employee->user->update(['foto_profil' => 'profile/previous-photo.jpg']);
+        $this->actingAs($employee->user)
+            ->put(route('profile.update'), [
+                'username' => $employee->user->username,
+                'email' => $employee->user->email,
+                'nama_lengkap' => $employee->nama_lengkap,
+                'foto_profil' => UploadedFile::fake()->image('profile-photo.jpg'),
+            ])
+            ->assertRedirect(route('profile.edit'))
+            ->assertSessionHasNoErrors();
+
+        $this->postJson(route('tracking.position'), [
+            'latitude' => -7.4243,
+            'longitude' => 109.2302,
+            'accuracy' => 18,
+        ])->assertCreated();
+
+        $savedPhoto = $employee->user->fresh()->foto_profil;
+        $this->assertNotNull($savedPhoto);
+        $this->assertNotSame('profile/previous-photo.jpg', $savedPhoto);
+        Storage::disk('public')->assertExists($savedPhoto);
+        Storage::disk('public')->assertMissing('profile/previous-photo.jpg');
+
+        $this->getJson(route('tracking.data'))
+            ->assertOk()
+            ->assertJsonPath('employees.0.photo', asset('storage/'.$savedPhoto));
     }
 
     public function test_entering_an_assigned_location_geofence_notifies_its_assigner_once(): void
@@ -208,6 +245,29 @@ class LocationTrackingTest extends TestCase
         $this->assertDatabaseMissing('tbl_tracking_lokasi', [
             'id_karyawan' => $employee->id_karyawan,
         ]);
+    }
+
+    public function test_manager_can_delete_a_saved_place_but_employees_cannot(): void
+    {
+        $manager = $this->makeEmployee('hrd');
+        $employee = $this->makeEmployee('karyawan');
+        $place = LocationPlace::create([
+            'nama_lokasi' => 'Gudang Lama',
+            'latitude' => -7.425,
+            'longitude' => 109.231,
+            'id_pembuat' => $manager->user->id_pengguna,
+        ]);
+
+        $this->actingAs($employee->user)
+            ->deleteJson(route('tracking.places.destroy', $place))
+            ->assertForbidden();
+        $this->assertDatabaseHas('tbl_lokasi_kustom', ['id_lokasi' => $place->id_lokasi]);
+
+        $this->actingAs($manager->user)
+            ->deleteJson(route('tracking.places.destroy', $place))
+            ->assertOk()
+            ->assertJsonPath('deleted', true);
+        $this->assertDatabaseMissing('tbl_lokasi_kustom', ['id_lokasi' => $place->id_lokasi]);
     }
 
     public function test_employee_cannot_read_the_location_history_of_another_employee(): void
@@ -374,6 +434,9 @@ class LocationTrackingTest extends TestCase
             ->assertOk()
             ->assertJsonPath('routes.0.distance', 1000);
 
+        Http::assertSent(fn (ClientRequest $request): bool => str_contains($request->url(), 'overview=full')
+            && str_contains($request->url(), 'geometries=geojson')
+            && ! str_contains($request->url(), 'steps='));
         Http::assertSentCount(3);
     }
 }

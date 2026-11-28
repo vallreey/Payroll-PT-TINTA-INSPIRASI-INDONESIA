@@ -4,6 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Register - PT. Tinta Inspirasi Indonesia</title>
+    <link rel="icon" type="image/png" href="{{ asset('images/logoPT.png') }}">
 
     {{-- Jika pakai Laravel Vite (disarankan): --}}
     @vite(['resources/css/app.css', 'resources/js/app.js'])

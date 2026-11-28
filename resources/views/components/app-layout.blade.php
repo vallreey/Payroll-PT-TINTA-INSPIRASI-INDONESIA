@@ -1,7 +1,9 @@
 @props(['title' => 'Dashboard'])
 @php
     $user = auth()->user();
-    $userPhoto = $user->employee?->photo_url;
+    $userPhoto = $user->foto_profil
+        ? asset('storage/'.ltrim($user->foto_profil, '/'))
+        : $user->employee?->photo_url;
 
     $roleLabels = [
         'super_admin' => 'Super Admin',
@@ -22,7 +24,6 @@
         ['label' => 'Penggajian',         'icon' => 'payroll',    'route' => 'payroll.index',    'roles' => null],
         ['label' => 'Izin & Cuti',        'icon' => 'leave',      'route' => 'leaves.index',     'roles' => null],
         ['label' => 'Tracking Lokasi',    'icon' => 'tracking',   'route' => 'tracking.index',   'roles' => null],
-        ['label' => 'Laporan',            'icon' => 'reports',    'route' => 'reports.index',    'roles' => $managers],
         ['label' => 'Manajemen Pengguna', 'icon' => 'users',      'route' => 'users.index',      'roles' => ['super_admin']],
     ];
 
@@ -83,7 +84,10 @@
             @foreach ($menu as $item)
                 @php
                     $ready  = $hasRoute($item['route']);
-                    $active = $ready && request()->routeIs($item['route']);
+                    $active = $ready && (
+                        request()->routeIs($item['route']) ||
+                        ($item['route'] === 'settings.index' && request()->routeIs('settings.*'))
+                    );
                 @endphp
 
                 @if ($ready)
@@ -205,18 +209,110 @@
                 </div>
 
                 {{-- Avatar + menu akun --}}
-                <div class="relative" x-data="{ menu: false }" @keydown.escape="menu = false" @click.outside="menu = false">
-                    <button type="button" @click="menu = !menu" :aria-expanded="menu.toString()" aria-haspopup="true" aria-label="Menu akun"
-                            class="block rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1D4ED8]">
-                        <x-avatar :name="$user->nama_tampil" :photo="$userPhoto" size="size-10" />
+                <div class="relative" x-data="{ menu: false, accessibilityOpen: false, activeCategory: null }"
+                     @keydown.escape="menu = false; accessibilityOpen = false; activeCategory = null"
+                     @click.outside="menu = false; accessibilityOpen = false; activeCategory = null">
+                    <button type="button" @click="menu = !menu; if (!menu) { accessibilityOpen = false; activeCategory = null }"
+                            :aria-expanded="menu.toString()" aria-haspopup="true" aria-controls="profile-menu" aria-label="Menu akun"
+                            class="block rounded-full border border-blue-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500">
+                        <x-avatar :name="$user->nama_tampil" :photo="$userPhoto" size="size-11" />
                     </button>
-                    <div x-cloak x-show="menu" x-transition
-                         class="absolute right-0 z-20 mt-2 w-56 rounded-xl border border-[#E2E8F0] bg-white p-2 shadow-lg">
+                    <div id="profile-menu" x-cloak x-show="menu" x-transition
+                         class="absolute right-0 z-50 mt-2 max-h-[min(80vh,36rem)] w-64 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-xl bg-white p-2 shadow-xl ring-1 ring-gray-200">
                         <div class="px-3 py-2">
                             <p class="truncate text-sm font-semibold text-[#1A1B23]">{{ $user->nama_tampil }}</p>
                             <p class="text-xs text-[#64748B]">{{ $roleLabels[$user->role] ?? $user->role }}</p>
                         </div>
-                        <form method="POST" action="{{ route('logout') }}" class="border-t border-[#E2E8F0] pt-1">
+                        <a href="{{ route('profile.edit') }}"
+                            class="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm text-gray-700 hover:bg-gray-50">
+                            <x-icon name="users" size="size-4" />
+                            Profil Saya
+                        </a>
+                        <a href="{{ route('settings.security') }}"
+                            class="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm text-gray-700 hover:bg-gray-50">
+                            <x-icon name="settings" size="size-4" />
+                            Keamanan Akun
+                        </a>
+                        <div class="mt-1 border-t border-gray-100 pt-1">
+                            <button type="button" @click="accessibilityOpen = !accessibilityOpen; activeCategory = null"
+                                    :aria-expanded="accessibilityOpen.toString()" aria-controls="profile-accessibility-menu"
+                                    class="flex min-h-10 w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm text-gray-700 hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-blue-500">
+                                <x-icon name="eye" size="size-4" />
+                                <span class="flex-1">Aksesibilitas</span>
+                                <x-icon name="chevron-right" size="size-4" class="transition-transform" ::class="{ 'rotate-90': accessibilityOpen }" />
+                            </button>
+
+                            <div id="profile-accessibility-menu" x-cloak x-show="accessibilityOpen" x-transition
+                                 class="mt-1 space-y-1 rounded-lg bg-gray-50 p-2">
+                                <div>
+                                    <button type="button" @click="activeCategory = activeCategory === 'color' ? null : 'color'"
+                                            :aria-expanded="(activeCategory === 'color').toString()" aria-controls="accessibility-color-options"
+                                            class="flex min-h-10 w-full items-center gap-2 rounded-md px-2 text-left text-xs font-medium text-gray-700 hover:bg-white focus-visible:outline-2 focus-visible:outline-blue-500">
+                                        <x-icon name="eye" size="size-4" />
+                                        <span class="flex-1">Buta Warna</span>
+                                        <x-icon name="chevron-right" size="size-4" class="transition-transform" ::class="{ 'rotate-90': activeCategory === 'color' }" />
+                                    </button>
+                                    <div id="accessibility-color-options" x-cloak x-show="activeCategory === 'color'" x-transition class="space-y-0.5 pb-1 pl-8">
+                                        <button type="button" class="accessibility-option min-h-9 w-full rounded-md px-2 text-left text-xs text-gray-600 hover:bg-white focus-visible:outline-2 focus-visible:outline-blue-500">Protanopia</button>
+                                        <button type="button" class="accessibility-option min-h-9 w-full rounded-md px-2 text-left text-xs text-gray-600 hover:bg-white focus-visible:outline-2 focus-visible:outline-blue-500">Deuteranopia</button>
+                                        <button type="button" class="accessibility-option min-h-9 w-full rounded-md px-2 text-left text-xs text-gray-600 hover:bg-white focus-visible:outline-2 focus-visible:outline-blue-500">Tritanopia</button>
+                                        <button type="button" class="accessibility-option min-h-9 w-full rounded-md px-2 text-left text-xs text-gray-600 hover:bg-white focus-visible:outline-2 focus-visible:outline-blue-500">Normal / Reset</button>
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <button type="button" @click="activeCategory = activeCategory === 'vision' ? null : 'vision'"
+                                            :aria-expanded="(activeCategory === 'vision').toString()" aria-controls="accessibility-vision-options"
+                                            class="flex min-h-10 w-full items-center gap-2 rounded-md px-2 text-left text-xs font-medium text-gray-700 hover:bg-white focus-visible:outline-2 focus-visible:outline-blue-500">
+                                        <x-icon name="eye" size="size-4" />
+                                        <span class="flex-1">Tunanetra</span>
+                                        <x-icon name="chevron-right" size="size-4" class="transition-transform" ::class="{ 'rotate-90': activeCategory === 'vision' }" />
+                                    </button>
+                                    <div id="accessibility-vision-options" x-cloak x-show="activeCategory === 'vision'" x-transition class="space-y-0.5 pb-1 pl-8">
+                                        <button type="button" class="accessibility-option min-h-9 w-full rounded-md px-2 text-left text-xs text-gray-600 hover:bg-white focus-visible:outline-2 focus-visible:outline-blue-500">Kontras Tinggi</button>
+                                        <button type="button" class="accessibility-option min-h-9 w-full rounded-md px-2 text-left text-xs text-gray-600 hover:bg-white focus-visible:outline-2 focus-visible:outline-blue-500">Perbesar Tampilan</button>
+                                        <button type="button" class="accessibility-option min-h-9 w-full rounded-md px-2 text-left text-xs text-gray-600 hover:bg-white focus-visible:outline-2 focus-visible:outline-blue-500">Bantuan Pembaca Layar</button>
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <button type="button" @click="activeCategory = activeCategory === 'reading' ? null : 'reading'"
+                                            :aria-expanded="(activeCategory === 'reading').toString()" aria-controls="accessibility-reading-options"
+                                            class="flex min-h-10 w-full items-center gap-2 rounded-md px-2 text-left text-xs font-medium text-gray-700 hover:bg-white focus-visible:outline-2 focus-visible:outline-blue-500">
+                                        <x-icon name="settings" size="size-4" />
+                                        <span class="flex-1">Kesulitan Membaca</span>
+                                        <x-icon name="chevron-right" size="size-4" class="transition-transform" ::class="{ 'rotate-90': activeCategory === 'reading' }" />
+                                    </button>
+                                    <div id="accessibility-reading-options" x-cloak x-show="activeCategory === 'reading'" x-transition class="space-y-0.5 pb-1 pl-8">
+                                        <button type="button" class="accessibility-option min-h-9 w-full rounded-md px-2 text-left text-xs text-gray-600 hover:bg-white focus-visible:outline-2 focus-visible:outline-blue-500">Font Mudah Dibaca</button>
+                                        <button type="button" class="accessibility-option min-h-9 w-full rounded-md px-2 text-left text-xs text-gray-600 hover:bg-white focus-visible:outline-2 focus-visible:outline-blue-500">Jarak Antar Teks</button>
+                                        <button type="button" class="accessibility-option min-h-9 w-full rounded-md px-2 text-left text-xs text-gray-600 hover:bg-white focus-visible:outline-2 focus-visible:outline-blue-500">Garis Bawah Tautan</button>
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <button type="button" @click="activeCategory = activeCategory === 'motor' ? null : 'motor'"
+                                            :aria-expanded="(activeCategory === 'motor').toString()" aria-controls="accessibility-motor-options"
+                                            class="flex min-h-10 w-full items-center gap-2 rounded-md px-2 text-left text-xs font-medium text-gray-700 hover:bg-white focus-visible:outline-2 focus-visible:outline-blue-500">
+                                        <x-icon name="users" size="size-4" />
+                                        <span class="flex-1">Keterbatasan Motorik</span>
+                                        <x-icon name="chevron-right" size="size-4" class="transition-transform" ::class="{ 'rotate-90': activeCategory === 'motor' }" />
+                                    </button>
+                                    <div id="accessibility-motor-options" x-cloak x-show="activeCategory === 'motor'" x-transition class="space-y-0.5 pb-1 pl-8">
+                                        <button type="button" class="accessibility-option min-h-9 w-full rounded-md px-2 text-left text-xs text-gray-600 hover:bg-white focus-visible:outline-2 focus-visible:outline-blue-500">Navigasi Keyboard</button>
+                                        <button type="button" class="accessibility-option min-h-9 w-full rounded-md px-2 text-left text-xs text-gray-600 hover:bg-white focus-visible:outline-2 focus-visible:outline-blue-500">Kurangi Animasi</button>
+                                    </div>
+                                </div>
+
+                                <div class="border-t border-gray-200 pt-1">
+                                    <button type="button" class="accessibility-reset flex min-h-9 w-full items-center gap-2 rounded-md px-2 text-left text-xs font-medium text-gray-600 hover:bg-white focus-visible:outline-2 focus-visible:outline-blue-500">
+                                        <x-icon name="rotate-ccw" size="size-4" />
+                                        Reset Semua Pengaturan
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                        <form method="POST" action="{{ route('logout') }}" class="border-t border-gray-100 pt-1">
                             @csrf
                             <button type="submit" class="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm text-[#434655] hover:bg-slate-50">
                                 <x-icon name="logout" size="size-4" /> Logout

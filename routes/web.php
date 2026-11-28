@@ -13,6 +13,8 @@ use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\PayrollController;
 use App\Http\Controllers\UserController;
 use App\Http\Middleware\EnsureAccountIsActive;
+use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\SettingsController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
@@ -91,6 +93,8 @@ Route::middleware(['auth', EnsureAccountIsActive::class])->group(function () {
     Route::delete('/tracking-lokasi/assignment/{assignment}', [LocationTrackingController::class, 'deleteAssignment'])
         ->whereNumber('assignment')->name('tracking.assignment.delete');
     Route::post('/tracking-lokasi/places', [LocationTrackingController::class, 'storePlace'])->name('tracking.places.store');
+    Route::delete('/tracking-lokasi/places/{place}', [LocationTrackingController::class, 'deletePlace'])
+        ->whereNumber('place')->name('tracking.places.destroy');
     Route::get('/tracking-lokasi/search', [LocationTrackingController::class, 'search'])
         ->middleware('throttle:60,1')->name('tracking.search');
     Route::get('/tracking-lokasi/reverse', [LocationTrackingController::class, 'reverse'])
@@ -107,6 +111,58 @@ Route::middleware(['auth', EnsureAccountIsActive::class])->group(function () {
     Route::patch('/users/{user}/status', [UserController::class, 'status'])->name('users.status');
     Route::patch('/users/{user}/setujui', [UserController::class, 'approve'])->name('users.approve');
     Route::patch('/users/{user}/tolak', [UserController::class, 'reject'])->name('users.reject');
+
+    // Profil Saya
+    Route::get('/profile', [ProfileController::class, 'edit'])
+    ->name('profile.edit');
+
+    Route::put('/profile', [ProfileController::class, 'update'])
+    ->name('profile.update');
+
+    // Halaman utama Settings
+    Route::get('/settings', [SettingsController::class, 'index'])
+    ->name('settings.index');
+
+    // Informasi Perusahaan
+    Route::get('/settings/perusahaan', [SettingsController::class, 'company'])
+    ->name('settings.company');
+
+    Route::put('/settings/perusahaan', [SettingsController::class, 'updateCompany'])
+    ->name('settings.company.update');
+
+    // Pengaturan Jam Kerja
+    Route::get('/settings/jam-kerja', [SettingsController::class, 'work'])
+    ->name('settings.work');
+
+    Route::put('/settings/jam-kerja', [SettingsController::class, 'updateWork'])
+    ->name('settings.work.update');
+
+    // Pengaturan Notifikasi
+    Route::get('/settings/notifikasi', [SettingsController::class, 'notifications'])
+    ->name('settings.notifications');
+
+    Route::put('/settings/notifikasi', [SettingsController::class, 'updateNotifications'])
+    ->name('settings.notifications.update');
+
+    // Preferensi Aplikasi
+    Route::get('/settings/preferensi', [SettingsController::class, 'preferences'])
+    ->name('settings.preferences');
+
+    Route::put('/settings/preferensi', [SettingsController::class, 'updatePreferences'])
+    ->name('settings.preferences.update');
+
+    // Keamanan Akun
+    Route::get('/settings/keamanan-akun', [SettingsController::class, 'security'])
+    ->name('settings.security');
+
+    Route::put('/settings/keamanan-akun/password', [ProfileController::class, 'updatePassword'])
+    ->name('settings.security.password');
+
+    Route::get('/settings/kalender-libur', [SettingsController::class, 'holidays'])
+    ->name('settings.holidays');
+
+    Route::put('/settings/kalender-libur', [SettingsController::class, 'updateHolidays'])
+        ->name('settings.holidays.update');
 
     // ---------- Pengaturan Izin & Cuti (Super Admin/HRD) ----------
     Route::middleware('role:super_admin,hrd')->prefix('/settings/izin-cuti')->name('settings.leaves.')->group(function () {

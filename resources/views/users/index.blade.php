@@ -176,12 +176,20 @@
             @forelse ($rows as $u)
                 @php $status = $statusStyle[$u->display_status]; @endphp
                 <article class="flex items-center justify-between gap-2.5 py-3 first:pt-1 last:pb-1">
+                    <x-avatar :name="$u->nama_tampil" :photo="$photo($u)" size="size-9" />
                     <div class="min-w-0 flex-1">
                         <h3 class="font-display truncate text-sm font-semibold text-[#1A1B23]">
                             {{ $u->nama_tampil }}
                             @if ($u->is(auth()->user()))<span class="ml-1 text-xs font-normal text-[#64748B]">(Anda)</span>@endif
                         </h3>
                         <p class="truncate text-xs text-[#64748B]">{{ $u->email }}</p>
+                        <p class="truncate text-[11px] text-[#64748B]">
+                            {{ $u->employee?->department?->nama_departemen ?? '-' }}
+                            <span aria-hidden="true">·</span>
+                            {{ $status[0] }}
+                            <span aria-hidden="true">·</span>
+                            {{ $u->terakhir_aktif_label }}
+                        </p>
                     </div>
                     <div class="flex shrink-0 items-center gap-1.5">
                         <span class="rounded border px-2 py-1 text-xs font-medium {{ $roleStyle[$u->role] }}">{{ User::ROLES[$u->role] }}</span>
@@ -251,7 +259,7 @@
                                 <td data-label="Pengguna" class="px-3 py-3">
                                     <div class="flex items-center gap-3">
                                         <span class="hidden sm:inline-flex"><x-avatar :name="$u->nama_tampil" :photo="$photo($u)" size="size-10" /></span>
-                                        <span class="block max-w-[150px] truncate whitespace-nowrap text-gray-900" title="{{ $u->nama_tampil }}">
+                                        <span class="block max-w-37.5 truncate whitespace-nowrap text-gray-900" title="{{ $u->nama_tampil }}">
                                             {{ $u->nama_tampil }}
                                             @if ($u->is(auth()->user()))<span class="ml-1 text-[11px] text-gray-400">(Anda)</span>@endif
                                         </span>

@@ -100,7 +100,7 @@
             {{-- Tombol aksi: tumpuk di layar kecil --}}
             <div class="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
                 <a href="{{ route('users.index') }}" class="inline-flex h-11 items-center justify-center rounded-xl border border-gray-300 bg-white px-6 text-sm text-gray-700 hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-blue-500">Batal</a>
-                <button type="submit" class="inline-flex h-11 items-center justify-center rounded-xl bg-gradient-to-r from-cyan-500 to-indigo-700 px-6 text-sm font-medium text-white shadow-card hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500">
+                <button type="submit" class="inline-flex h-11 items-center justify-center rounded-xl bg-linear-to-r from-cyan-500 to-indigo-700 px-6 text-sm font-medium text-white shadow-card hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500">
                     {{ $editing ? 'Simpan perubahan' : 'Buat akun' }}
                 </button>
             </div>

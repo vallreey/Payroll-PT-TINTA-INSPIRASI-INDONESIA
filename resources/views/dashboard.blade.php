@@ -14,7 +14,7 @@
                 Kelola akun karyawan baru yang mendaftar dan menunggu persetujuan Anda.
             </p>
             <a href="{{ route('admin.user-approvals.index') }}"
-               class="mt-4 inline-flex items-center justify-center rounded-xl bg-gradient-to-r from-cyan-400 to-indigo-600 px-5 py-2.5 text-white text-sm font-semibold shadow-md hover:opacity-95 transition">
+               class="mt-4 inline-flex items-center justify-center rounded-xl bg-linear-to-r from-cyan-400 to-indigo-600 px-5 py-2.5 text-white text-sm font-semibold shadow-md hover:opacity-95 transition">
                 Buka Halaman Persetujuan
             </a>
         </div>

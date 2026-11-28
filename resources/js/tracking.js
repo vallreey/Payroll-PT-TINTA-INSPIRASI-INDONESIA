@@ -50,7 +50,7 @@ if (config && root) {
             headers: {
                 Accept: 'application/json',
                 ...(options.body ? { 'Content-Type': 'application/json' } : {}),
-                ...(options.method === 'POST' ? { 'X-CSRF-TOKEN': csrf } : {}),
+                ...(options.method && options.method !== 'GET' ? { 'X-CSRF-TOKEN': csrf } : {}),
                 ...options.headers,
             },
         })
@@ -367,9 +367,15 @@ if (config && root) {
                     employee.status === 'recent' ? '' : 'is-stale',
                     isSelected ? 'is-selected' : '',
                 ].filter(Boolean).join(' ')
+                const markerContent = employee.photo
+                    ? `<span class="employee-pin-fallback">${escapeHtml(initials)}</span><img src="${escapeHtml(employee.photo)}" alt="" draggable="false">`
+                    : escapeHtml(initials)
                 const marker = L.marker(coordinates, {
-                    icon: L.divIcon({ className: '', html: `<span class="${className}">${escapeHtml(initials)}</span>`, iconSize: [34, 34], iconAnchor: [17, 17] }),
+                    icon: L.divIcon({ className: '', html: `<span class="${className}">${markerContent}</span>`, iconSize: [34, 34], iconAnchor: [17, 17] }),
                 }).addTo(this.markerLayer)
+                marker.getElement()?.querySelector('img')?.addEventListener('error', (event) => {
+                    event.currentTarget.remove()
+                }, { once: true })
                 marker.setZIndexOffset(isSelected ? 1000 : 0)
                 marker.bindPopup(`<strong>${escapeHtml(employee.name)}</strong><br>${employee.status === 'recent' ? 'Pembaruan kurang dari 5 menit' : 'Pembaruan lebih dari 5 menit'}`)
                 marker.on('click', () => this.markerSelectHandler?.(employee.id))
@@ -514,6 +520,7 @@ if (config && root) {
         journeyCount: document.getElementById('journey-count'),
         journeyPointDetail: document.getElementById('journey-point-detail'),
         assignmentMessage: document.getElementById('assignment-message'),
+        routeSummary: document.getElementById('route-summary'),
         mapStatus: document.getElementById('map-status'),
         employeeDestinations: document.getElementById('employee-destinations'),
     }
@@ -619,17 +626,46 @@ if (config && root) {
             elements.savedPlaceResults.append(empty)
         } else {
             matches.forEach((place) => {
+                const row = document.createElement('div')
+                row.className = 'flex items-center gap-1 rounded-md p-1 hover:bg-blue-50'
                 const button = document.createElement('button')
                 button.type = 'button'
                 button.role = 'option'
-                button.className = 'block w-full rounded-md px-3 py-2 text-left hover:bg-blue-50'
-                button.innerHTML = `<span class="block text-xs font-medium text-gray-800">${escapeHtml(place.name)}</span><span class="mt-0.5 block truncate text-[10px] text-gray-500">${escapeHtml(place.description || `${place.latitude.toFixed(5)}, ${place.longitude.toFixed(5)}`)}</span>`
+                button.className = 'min-w-0 flex-1 rounded-md px-2 py-1.5 text-left'
+                button.innerHTML = `<span class="block truncate text-xs font-medium text-gray-800">${escapeHtml(place.name)}</span><span class="mt-0.5 block truncate text-[10px] text-gray-500">${escapeHtml(place.description || `${place.latitude.toFixed(5)}, ${place.longitude.toFixed(5)}`)}</span>`
                 button.addEventListener('click', () => {
                     elements.savedPlaceSearch.value = place.name
                     showSavedPlaceResults(false)
-                    setTarget(place)
+                    setTarget({ ...place, savedPlace: true })
                 })
-                elements.savedPlaceResults.append(button)
+                row.append(button)
+
+                const deleteButton = document.createElement('button')
+                deleteButton.type = 'button'
+                deleteButton.className = 'shrink-0 rounded-md px-2 py-2 text-[10px] font-medium text-red-600 hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-red-500'
+                deleteButton.textContent = 'Hapus'
+                deleteButton.setAttribute('aria-label', `Hapus lokasi tersimpan ${place.name}`)
+                deleteButton.addEventListener('click', async () => {
+                    if (!window.confirm(`Hapus lokasi tersimpan "${place.name}"?`)) return
+
+                    deleteButton.disabled = true
+                    try {
+                        await request(`${config.routes.placePrefix}${place.id}`, { method: 'DELETE' })
+                        places = places.filter((savedPlace) => String(savedPlace.id) !== String(place.id))
+                        if (targetPoint?.savedPlace && String(targetPoint.id) === String(place.id)) {
+                            setTarget(null, false)
+                        } else {
+                            renderPlaces()
+                            renderEmployees()
+                        }
+                        elements.assignmentMessage && (elements.assignmentMessage.textContent = 'Lokasi tersimpan dihapus.')
+                    } catch (error) {
+                        deleteButton.disabled = false
+                        elements.assignmentMessage && (elements.assignmentMessage.textContent = `Lokasi gagal dihapus: ${error.message}`)
+                    }
+                })
+                row.append(deleteButton)
+                elements.savedPlaceResults.append(row)
             })
         }
         showSavedPlaceResults(visible)
@@ -1050,6 +1086,7 @@ if (config && root) {
 
     const updateRoute = async () => {
         const employee = getSelectedEmployee()
+        if (elements.routeSummary) elements.routeSummary.textContent = ''
         if (!employee?.location || !targetPoint) {
             MapController.setRoute([], { history: false })
             return
@@ -1062,13 +1099,13 @@ if (config && root) {
             const route = result.routes?.[0]
             if (route?.geometry?.coordinates) {
                 MapController.setRoute(route.geometry.coordinates, { geoJson: true })
-                elements.assignmentMessage && (elements.assignmentMessage.textContent = `${(route.distance / 1000).toFixed(1)} km · estimasi ${Math.max(1, Math.round(route.duration / 60))} menit`)
+                elements.routeSummary && (elements.routeSummary.textContent = `${(route.distance / 1000).toFixed(1)} km · estimasi ${Math.max(1, Math.round(route.duration / 60))} menit`)
             } else {
                 MapController.setRoute([], { history: false })
-                elements.assignmentMessage && (elements.assignmentMessage.textContent = 'Rute tidak ditemukan untuk titik yang dipilih.')
             }
         } catch (error) {
-            elements.assignmentMessage && (elements.assignmentMessage.textContent = `Rute tidak dapat dimuat: ${error.message}`)
+            MapController.setRoute([], { history: false })
+            console.warn('Rute tidak tersedia saat ini.', error)
         }
     }
 
@@ -1616,7 +1653,7 @@ if (config && root) {
                 }),
             })
             places = [...places, response.place]
-            setTarget(response.place)
+            setTarget({ ...response.place, savedPlace: true })
             renderPlaces()
             renderEmployees()
             closePlaceDialog()
