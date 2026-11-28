@@ -69,6 +69,28 @@ class ApprovalService
         return true;
     }
 
+    /**
+     * Aturan persetujuan untuk data milik karyawan tertentu (dipakai Izin/Cuti dan Penggajian):
+     * harus berperan penyetuju, bukan miliknya sendiri, dan Supervisor hanya untuk bawahan langsungnya.
+     */
+    public function canApproveFor(User $approver, Employee $subject): bool
+    {
+        if (! in_array($approver->role, self::APPROVER_ROLES, true)) {
+            return false;
+        }
+
+        $ownId = $approver->employee?->id_karyawan;
+        if ($ownId !== null && (int) $ownId === (int) $subject->id_karyawan) {
+            return false;
+        }
+
+        if ($approver->isSupervisor()) {
+            return $ownId !== null && (int) $subject->id_atasan === (int) $ownId;
+        }
+
+        return true;
+    }
+
     public function approve(Attendance $attendance, User $approver): void
     {
         $this->decide($attendance, $approver, 'approved');

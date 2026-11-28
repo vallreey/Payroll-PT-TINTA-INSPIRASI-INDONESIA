@@ -7,6 +7,8 @@ use App\Http\Controllers\AttendanceController;
 use App\Http\Controllers\AttendanceRecordController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\EmployeeController;
+use App\Http\Controllers\LeaveController;
+use App\Http\Controllers\PayrollController;
 use App\Http\Controllers\UserController;
 use App\Http\Middleware\EnsureAccountIsActive;
 
@@ -79,6 +81,28 @@ Route::middleware(['auth', EnsureAccountIsActive::class])->group(function () {
     Route::patch('/users/{user}/status', [UserController::class, 'status'])->name('users.status');
     Route::patch('/users/{user}/setujui', [UserController::class, 'approve'])->name('users.approve');
     Route::patch('/users/{user}/tolak', [UserController::class, 'reject'])->name('users.reject');
+
+    // ---------- Izin & Cuti ----------
+    // Karyawan mengajukan; atasan/HRD/Direktur/Super Admin menyetujui atau menolak (LeaveService).
+    Route::get('/leaves', [LeaveController::class, 'index'])->name('leaves.index');
+    Route::get('/leaves/export/xlsx', [LeaveController::class, 'exportExcel'])->name('leaves.export.xlsx');
+    Route::get('/leaves/export/print', [LeaveController::class, 'exportPrint'])->name('leaves.export.print');
+    Route::get('/leaves/ajukan', [LeaveController::class, 'create'])->name('leaves.create');
+    Route::post('/leaves', [LeaveController::class, 'store'])->middleware('throttle:20,1')->name('leaves.store');
+    Route::get('/leaves/{leave}/dokumen', [LeaveController::class, 'document'])->name('leaves.document');
+    Route::patch('/leaves/{leave}/setujui', [LeaveController::class, 'approve'])->name('leaves.approve');
+    Route::patch('/leaves/{leave}/tolak', [LeaveController::class, 'reject'])->name('leaves.reject');
+
+    // ---------- Penggajian ----------
+    // draft (HRD/Super Admin) -> klaim karyawan -> persetujuan atasan -> ditandai dibayar (PayrollService).
+    Route::get('/payroll', [PayrollController::class, 'index'])->name('payroll.index');
+    Route::get('/payroll/riwayat', [PayrollController::class, 'history'])->name('payroll.history');
+    Route::post('/payroll/generate', [PayrollController::class, 'generate'])->middleware('throttle:10,1')->name('payroll.generate');
+    Route::get('/payroll/{payroll}', [PayrollController::class, 'show'])->name('payroll.show');
+    Route::post('/payroll/{payroll}/ambil', [PayrollController::class, 'claim'])->middleware('throttle:10,1')->name('payroll.claim');
+    Route::patch('/payroll/{payroll}/setujui', [PayrollController::class, 'approve'])->name('payroll.approve');
+    Route::patch('/payroll/{payroll}/tolak', [PayrollController::class, 'reject'])->name('payroll.reject');
+    Route::patch('/payroll/{payroll}/bayar', [PayrollController::class, 'pay'])->name('payroll.pay');
 });
 
 
