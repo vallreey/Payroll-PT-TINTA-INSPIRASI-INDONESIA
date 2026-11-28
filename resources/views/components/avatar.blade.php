@@ -4,7 +4,7 @@
         ->map(fn ($w) => \Illuminate\Support\Str::upper(\Illuminate\Support\Str::substr($w, 0, 1)))->implode('');
 @endphp
 @if ($photo)
-    <img src="{{ $photo }}" alt="" loading="lazy" {{ $attributes->class([$size, 'shrink-0 rounded-full bg-gray-100 object-cover']) }}>
+    <img src="{{ $photo }}" alt="" loading="lazy" {{ $attributes->class([$size, 'shrink-0 rounded-full bg-slate-100 object-cover']) }}>
 @else
-    <span {{ $attributes->class([$size, 'flex shrink-0 items-center justify-center rounded-full bg-blue-100 text-xs font-semibold text-blue-700']) }} aria-hidden="true">{{ $initials }}</span>
+    <span {{ $attributes->class([$size, 'flex shrink-0 items-center justify-center rounded-full bg-[#DBEAFE] text-xs font-semibold text-[#1E40AF]']) }} aria-hidden="true">{{ $initials }}</span>
 @endif

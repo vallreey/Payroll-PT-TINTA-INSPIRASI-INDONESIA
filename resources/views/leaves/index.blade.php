@@ -12,111 +12,205 @@
 <x-app-layout title="Izin & Cuti">
 
     <x-slot:heading>
-        <h1 class="text-xl font-semibold text-gray-900 sm:text-2xl">Izin &amp; Cuti</h1>
-        <p class="mt-0.5 text-xs text-gray-700">{{ $isManager ? 'Persetujuan izin atau cuti karyawan' : 'Pengajuan izin dan cuti saya' }}</p>
+        <h1 class="font-display truncate text-base font-semibold text-[#1A1B23] sm:text-xl lg:text-2xl">Izin &amp; Cuti</h1>
+        <p class="mt-0.5 truncate text-xs text-[#64748B]">{{ $isManager ? 'Persetujuan izin atau cuti karyawan' : 'Pengajuan izin dan cuti saya' }}</p>
     </x-slot:heading>
 
     @if (session('status'))
-        <div role="status" class="mb-4 rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">{{ session('status') }}</div>
+        <div role="status" class="mb-4 rounded-lg border border-[#DCFCE7] bg-[#DCFCE7] px-4 py-3 text-sm text-[#15803D]">{{ session('status') }}</div>
     @endif
     @if (session('error'))
-        <div role="alert" class="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{{ session('error') }}</div>
+        <div role="alert" class="mb-4 rounded-lg border border-[#FFDAD6] bg-[#FFDAD6] px-4 py-3 text-sm text-[#93000A]">{{ session('error') }}</div>
     @endif
     @if ($errors->any())
-        <div role="alert" class="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{{ $errors->first() }}</div>
+        <div role="alert" class="mb-4 rounded-lg border border-[#FFDAD6] bg-[#FFDAD6] px-4 py-3 text-sm text-[#93000A]">{{ $errors->first() }}</div>
     @endif
 
     @if ($canSubmit)
         <div class="mb-4 flex justify-end">
             <a href="{{ route('leaves.create') }}"
-               class="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-cyan-500 to-indigo-700 px-4 py-2.5 text-sm font-medium text-white shadow-card hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500">
+               class="inline-flex w-full items-center justify-center gap-2 rounded bg-[#1D4ED8] px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-blue-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1D4ED8] sm:w-auto">
                 <x-icon name="plus" size="size-4" /> Ajukan Izin / Cuti
             </a>
         </div>
     @endif
 
-    <section class="min-w-0 rounded-2xl bg-white p-5 shadow-card sm:p-6" aria-labelledby="leave-heading"
+    <section class="min-w-0 rounded-lg border border-[#E2E8F0] bg-white p-4 shadow-sm sm:p-5" aria-labelledby="leave-heading"
              x-data="{ detail: null, rejectUrl: null, rejectName: '' }"
              @keydown.escape.window="detail = null; rejectUrl = null">
         <div class="flex items-center justify-between gap-3">
-            <h2 id="leave-heading" class="text-base font-semibold text-gray-900">{{ $isManager ? 'Persetujuan Izin & Cuti' : 'Riwayat Pengajuan' }}</h2>
-            @if ($canManageSettings)
-                <a href="{{ route('settings.leaves.index') }}" title="Pengaturan izin & cuti" aria-label="Pengaturan izin dan cuti"
-                   class="flex size-10 shrink-0 items-center justify-center rounded-lg border border-gray-200 text-gray-500 hover:bg-gray-50 hover:text-blue-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500">
-                    <x-icon name="settings" size="size-5" />
-                </a>
-            @endif
+            <h2 id="leave-heading" class="font-display text-base font-semibold text-[#1A1B23]">{{ $isManager ? 'Persetujuan Izin & Cuti' : 'Riwayat Pengajuan' }}</h2>
+            <div class="flex shrink-0 items-center gap-2">
+                <span class="inline-flex items-center gap-1 rounded border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-1 text-xs font-medium tabular-nums text-[#64748B] lg:hidden" title="Jumlah filter aktif (tanggal, jenis)">
+                    <x-icon name="filter" size="size-3.5" /> {{ $activeFilters }}/2
+                </span>
+                @if ($canManageSettings)
+                    <a href="{{ route('settings.leaves.index') }}" title="Pengaturan izin & cuti" aria-label="Pengaturan izin dan cuti"
+                       class="inline-flex size-9 shrink-0 items-center justify-center rounded border border-[#E2E8F0] bg-white text-[#64748B] hover:bg-slate-50 hover:text-[#1D4ED8] focus-visible:outline-2 focus-visible:outline-[#1D4ED8]">
+                        <x-icon name="settings" size="size-4" />
+                    </a>
+                @endif
+            </div>
         </div>
 
         {{-- Tab status --}}
-        <nav class="mt-5 inline-flex rounded-xl bg-sky-50 p-1" aria-label="Status pengajuan">
+        <nav class="mt-4 grid grid-cols-3 gap-1 rounded-md border border-[#E2E8F0] bg-[#F8FAFC] p-1 sm:inline-flex" aria-label="Status pengajuan">
             @foreach ($tabs as $key => $label)
                 <a href="{{ route('leaves.index', array_merge($query, ['tab' => $key, 'page' => null])) }}"
                    @if ($filters['tab'] === $key) aria-current="page" @endif
                    @class([
-                       'rounded-lg px-5 py-2 text-sm focus-visible:outline-2 focus-visible:outline-blue-500',
-                       'bg-gradient-to-r from-cyan-500 to-indigo-700 text-white shadow-card' => $filters['tab'] === $key,
-                       'text-gray-800 hover:bg-sky-100' => $filters['tab'] !== $key,
+                       'rounded px-3 py-2 text-center text-xs font-medium focus-visible:outline-2 focus-visible:outline-[#1D4ED8] sm:px-5',
+                       'bg-[#1D4ED8] font-semibold text-white' => $filters['tab'] === $key,
+                       'text-[#64748B] hover:text-[#1A1B23]' => $filters['tab'] !== $key,
                    ])>{{ $label }}</a>
             @endforeach
         </nav>
 
-        <form method="GET" action="{{ route('leaves.index') }}" role="search" class="mt-5 flex flex-wrap items-center gap-3">
+        <form method="GET" action="{{ route('leaves.index') }}" role="search" class="mt-4 flex flex-col gap-2.5 lg:flex-row lg:flex-wrap lg:items-center lg:gap-3">
             <input type="hidden" name="tab" value="{{ $filters['tab'] }}">
 
-            <span class="flex h-11 items-center gap-2 rounded-lg border border-gray-200 px-3 text-xs text-gray-500" title="Jumlah filter aktif (tanggal, jenis)">
+            <span class="hidden h-10 items-center gap-2 rounded border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-xs font-medium tabular-nums text-[#64748B] lg:flex" title="Jumlah filter aktif (tanggal, jenis)">
                 <x-icon name="filter" size="size-4" /> {{ $activeFilters }}/2
             </span>
 
-            <div class="relative min-w-40 flex-1">
+            <div class="relative min-w-0 flex-1">
                 <label for="leave-search" class="sr-only">Cari nama atau NIK</label>
-                <span class="pointer-events-none absolute inset-y-0 left-3 flex items-center text-gray-500"><x-icon name="search" size="size-4" /></span>
+                <span class="pointer-events-none absolute inset-y-0 left-3 flex items-center text-[#64748B]"><x-icon name="search" size="size-4" /></span>
                 <input id="leave-search" type="search" name="q" value="{{ $filters['q'] }}" maxlength="100" placeholder="Search"
-                       class="h-11 w-full rounded-lg border border-gray-300 pl-9 pr-3 text-xs text-gray-700 placeholder-gray-400 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500">
+                       class="h-10 w-full rounded border border-[#E2E8F0] bg-white pl-9 pr-3 text-sm text-[#1A1B23] placeholder-[#64748B] focus:border-[#1D4ED8] focus:outline-none focus:ring-1 focus:ring-[#1D4ED8] lg:text-xs">
             </div>
 
-            <div>
-                <label for="leave-date" class="sr-only">Tanggal berlaku</label>
-                <input id="leave-date" type="date" name="date" value="{{ $dateValue }}" @change="$el.form.requestSubmit()"
-                       class="h-11 rounded-lg border border-gray-300 bg-white px-3 text-xs text-gray-700 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500">
+            <div class="grid grid-cols-2 gap-2.5 lg:contents">
+                <div class="min-w-0">
+                    <label for="leave-date" class="sr-only">Tanggal berlaku</label>
+                    <input id="leave-date" type="date" name="date" value="{{ $dateValue }}" @change="$el.form.requestSubmit()"
+                           class="h-10 w-full rounded border border-[#E2E8F0] bg-white px-3 text-xs text-[#1A1B23] focus:border-[#1D4ED8] focus:outline-none focus:ring-1 focus:ring-[#1D4ED8]">
+                </div>
+
+                <div class="relative min-w-0">
+                    <label for="leave-jenis" class="sr-only">Jenis</label>
+                    <select id="leave-jenis" name="jenis" @change="$el.form.requestSubmit()"
+                            class="h-10 w-full appearance-none rounded border border-[#E2E8F0] bg-white pl-3 pr-8 text-xs text-[#1A1B23] focus:border-[#1D4ED8] focus:outline-none focus:ring-1 focus:ring-[#1D4ED8] lg:w-36">
+                        <option value="">Jenis</option>
+                        @foreach ($jenisOptions as $value => $label)
+                            <option value="{{ $value }}" @selected($filters['jenis'] === $value)>{{ $label }}</option>
+                        @endforeach
+                    </select>
+                    <span class="pointer-events-none absolute inset-y-0 right-2.5 flex items-center text-[#64748B]"><x-icon name="chevron-down" size="size-4" /></span>
+                </div>
             </div>
 
-            <div class="relative">
-                <label for="leave-jenis" class="sr-only">Jenis</label>
-                <select id="leave-jenis" name="jenis" @change="$el.form.requestSubmit()"
-                        class="h-11 w-36 appearance-none rounded-lg border border-gray-300 bg-white pl-3 pr-9 text-xs text-gray-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500">
-                    <option value="">Jenis</option>
-                    @foreach ($jenisOptions as $value => $label)
-                        <option value="{{ $value }}" @selected($filters['jenis'] === $value)>{{ $label }}</option>
-                    @endforeach
-                </select>
-                <span class="pointer-events-none absolute inset-y-0 right-3 flex items-center text-gray-500"><x-icon name="chevron-down" size="size-4" /></span>
+            <div class="grid grid-cols-2 gap-2.5 pt-0.5 lg:contents">
+                <a href="{{ route('leaves.export.xlsx', $query) }}"
+                   class="inline-flex h-10 items-center justify-center gap-1.5 rounded bg-[#DCFCE7] px-3 text-[13px] font-medium text-[#15803D] hover:bg-emerald-200/70 focus-visible:outline-2 focus-visible:outline-[#15803D]">
+                    <x-icon name="excel" size="size-4" /> Export Excel
+                </a>
+                <a href="{{ route('leaves.export.print', $query) }}" target="_blank" rel="noopener"
+                   class="inline-flex h-10 items-center justify-center gap-1.5 rounded bg-[#FFDAD6] px-3 text-[13px] font-medium text-[#93000A] hover:bg-red-200/70 focus-visible:outline-2 focus-visible:outline-[#93000A]">
+                    <x-icon name="pdf" size="size-4" /> Export PDF
+                </a>
             </div>
-
-            <a href="{{ route('leaves.export.xlsx', $query) }}"
-               class="flex h-11 items-center gap-2 rounded-lg bg-emerald-50 px-4 text-xs text-gray-800 shadow-card hover:bg-emerald-100 focus-visible:outline-2 focus-visible:outline-emerald-600">
-                <x-icon name="excel" size="size-4" class="text-emerald-700" /> Export <span class="sr-only">ke Excel</span>
-            </a>
-            <a href="{{ route('leaves.export.print', $query) }}" target="_blank" rel="noopener"
-               class="flex h-11 items-center gap-2 rounded-lg bg-red-50 px-4 text-xs text-gray-800 shadow-card hover:bg-red-100 focus-visible:outline-2 focus-visible:outline-red-600">
-                <x-icon name="pdf" size="size-4" class="text-red-600" /> Export <span class="sr-only">ke PDF (cetak)</span>
-            </a>
         </form>
 
-        <div class="mobile-table-scroll mt-5 overflow-x-auto rounded-xl border border-gray-100">
-            <table class="mobile-card-table w-full min-w-[860px] text-left text-sm">
+        {{-- Mobile Compact Leave Cards --}}
+        <div class="mt-4 flex flex-col gap-3 md:hidden">
+            @forelse ($rows as $leave)
+                @php
+                    $nama = $leave->employee?->nama_lengkap ?? '-';
+                    $can = $canApprove[$leave->id_izin] ?? false;
+                    $payload = [
+                        'name' => $nama,
+                        'photo' => $leave->employee?->photo_url,
+                        'code' => LeaveService::code($leave),
+                        'type' => LeaveService::jenisLabel($leave),
+                        'from' => $fmt($leave->tanggal_mulai),
+                        'to' => $fmt($leave->tanggal_selesai),
+                        'days' => $leave->total_hari,
+                        'reason' => $leave->alasan,
+                        'requestedAt' => $leave->created_at->locale('id')->translatedFormat('j F Y . H:i'),
+                        'state' => $stateLabel[$leave->status][0],
+                        'documentUrl' => $leave->dokumen ? route('leaves.document', $leave) : null,
+                        'note' => $leave->catatan_approval,
+                        'decidedBy' => $leave->approver?->nama_tampil,
+                        'canApprove' => $can,
+                        'approveUrl' => $can ? route('leaves.approve', $leave) : null,
+                        'rejectUrl' => $can ? route('leaves.reject', $leave) : null,
+                    ];
+                @endphp
+                <article class="flex flex-col gap-2.5 rounded-md border border-[#E2E8F0] p-3.5">
+                    <header class="flex items-center justify-between gap-2.5">
+                        <div class="flex min-w-0 items-center gap-3">
+                            <x-avatar :name="$nama" :photo="$leave->employee?->photo_url" size="size-10" />
+                            <div class="min-w-0">
+                                <h3 class="font-display truncate text-sm font-semibold text-[#1A1B23]">{{ $nama }}</h3>
+                                <p class="truncate text-xs text-[#64748B]">{{ $leave->employee?->department?->nama_departemen ?? '-' }} · <span class="font-mono">{{ LeaveService::code($leave) }}</span></p>
+                            </div>
+                        </div>
+                        <span class="shrink-0 rounded border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-1 text-xs font-medium text-[#1A1B23]">{{ LeaveService::jenisLabel($leave) }}</span>
+                    </header>
+                    <div class="grid grid-cols-2 gap-2 pt-0.5 text-xs">
+                        <div>
+                            <p class="text-[#64748B]">Mulai</p>
+                            <p class="mt-0.5 font-medium tabular-nums text-[#1A1B23]">{{ $leave->tanggal_mulai->format('d/m/Y') }}</p>
+                        </div>
+                        <div>
+                            <p class="text-[#64748B]">Selesai</p>
+                            <p class="mt-0.5 font-medium tabular-nums text-[#1A1B23]">{{ $leave->tanggal_selesai->format('d/m/Y') }}</p>
+                        </div>
+                    </div>
+                    <footer class="flex items-center justify-between gap-2 border-t border-[#E2E8F0] pt-2.5 text-xs">
+                        @if ($leave->dokumen)
+                            <a href="{{ route('leaves.document', $leave) }}" target="_blank" rel="noopener" class="font-medium text-[#1D4ED8] hover:underline">Lampiran</a>
+                        @else
+                            <span class="text-[#64748B]">Lampiran: -</span>
+                        @endif
+                        <x-row-menu>
+                            <button type="button" @click="detail = @js($payload); open = false"
+                                    class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-xs text-gray-800 hover:bg-gray-50">
+                                <x-icon name="eye" size="size-4" /> Lihat Detail...
+                            </button>
+                            @if ($can)
+                                <form method="POST" action="{{ route('leaves.approve', $leave) }}">
+                                    @csrf @method('PATCH')
+                                    <button type="submit" class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-xs text-green-700 hover:bg-green-50">
+                                        <x-icon name="check" size="size-4" /> Setujui
+                                    </button>
+                                </form>
+                                <button type="button" @click="rejectUrl = @js(route('leaves.reject', $leave)); rejectName = @js($nama); open = false"
+                                        class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-xs text-red-700 hover:bg-red-50">
+                                    <x-icon name="x" size="size-4" /> Tolak
+                                </button>
+                            @endif
+                        </x-row-menu>
+                    </footer>
+                </article>
+            @empty
+                <div class="rounded-md border border-[#E2E8F0] bg-[#F8FAFC] p-6 text-center text-sm text-[#64748B]">
+                    @if ($activeFilters > 0 || $filters['q'] !== '')
+                        Tidak ada pengajuan yang cocok dengan filter ini.
+                        <a href="{{ route('leaves.index', ['tab' => $filters['tab']]) }}" class="font-semibold text-[#1D4ED8] hover:underline">Hapus filter</a>
+                    @else
+                        Belum ada pengajuan {{ strtolower($tabs[$filters['tab']]) }}.
+                    @endif
+                </div>
+            @endforelse
+        </div>
+
+        {{-- Desktop Table --}}
+        <div class="mt-5 hidden overflow-x-auto rounded-lg border border-[#E2E8F0] md:block">
+            <table class="w-full min-w-[860px] text-left text-sm">
                 <thead>
-                    <tr class="bg-slate-100 text-gray-900">
-                        <th scope="col" class="rounded-tl-xl px-4 py-3 font-medium whitespace-nowrap">Employee Name</th>
-                        <th scope="col" class="px-4 py-3 font-medium whitespace-nowrap">Code</th>
-                        <th scope="col" class="px-4 py-3 font-medium whitespace-nowrap">Effective Date</th>
-                        <th scope="col" class="px-4 py-3 font-medium whitespace-nowrap">Expired Date</th>
-                        <th scope="col" class="px-4 py-3 text-center font-medium whitespace-nowrap">Bukti</th>
-                        <th scope="col" class="px-4 py-3 text-center font-medium whitespace-nowrap">Status</th>
-                        <th scope="col" class="rounded-tr-xl px-4 py-3 text-center font-medium whitespace-nowrap">Other</th>
+                    <tr class="border-b border-[#E2E8F0] bg-[#F8FAFC] text-xs font-semibold text-[#434655]">
+                        <th scope="col" class="px-4 py-3 whitespace-nowrap">Employee Name</th>
+                        <th scope="col" class="px-4 py-3 whitespace-nowrap">Code</th>
+                        <th scope="col" class="px-4 py-3 whitespace-nowrap">Effective Date</th>
+                        <th scope="col" class="px-4 py-3 whitespace-nowrap">Expired Date</th>
+                        <th scope="col" class="px-4 py-3 text-center whitespace-nowrap">Bukti</th>
+                        <th scope="col" class="px-4 py-3 text-center whitespace-nowrap">Status</th>
+                        <th scope="col" class="px-4 py-3 text-center whitespace-nowrap">Other</th>
                     </tr>
                 </thead>
-                <tbody class="divide-y divide-gray-200">
+                <tbody class="divide-y divide-[#E2E8F0]">
                     @forelse ($rows as $leave)
                         @php
                             $nama = $leave->employee?->nama_lengkap ?? '-';

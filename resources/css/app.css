@@ -1,13 +1,49 @@
 @import 'tailwindcss';
 
 @theme {
-    --font-sans: 'Poppins', ui-sans-serif, system-ui, sans-serif;
-    --shadow-card: 0 4px 16px rgb(15 23 42 / 0.08);
+    --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif;
+    --font-display: 'Red Hat Text', 'Instrument Sans', ui-sans-serif, system-ui, sans-serif;
+    --font-mono: 'Red Hat Mono', ui-monospace, SFMono-Regular, monospace;
+    --shadow-card: 0 1px 3px rgb(15 23 42 / 0.06), 0 1px 2px rgb(15 23 42 / 0.04);
+    --color-brand-blue: #1D4ED8;
+    --color-brand-blue-soft: #EFF6FF;
 }
 
 html {
     -webkit-text-size-adjust: 100%;
     text-size-adjust: 100%;
+}
+
+@media (max-width: 639px) {
+    body {
+        background: #F4F7FE;
+    }
+
+    .mobile-safe-header {
+        min-height: 4rem;
+    }
+
+    main > * {
+        min-width: 0;
+    }
+
+    main form[role="search"] {
+        align-items: stretch;
+    }
+
+    main form[role="search"] > .relative,
+    main form[role="search"] > div {
+        min-width: 0;
+    }
+
+    main form[role="search"] input,
+    main form[role="search"] select {
+        max-width: 100%;
+    }
+
+    .mobile-bottom-nav {
+        box-shadow: 0 -4px 16px rgb(15 23 42 / 0.06);
+    }
 }
 
 /* Alpine: sembunyikan elemen x-cloak sampai Alpine selesai inisialisasi */

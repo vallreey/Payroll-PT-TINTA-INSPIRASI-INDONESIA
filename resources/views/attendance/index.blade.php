@@ -61,21 +61,21 @@
 <x-app-layout title="Absensi">
 
     <x-slot:heading>
-        <h1 class="text-xl font-semibold text-gray-900 sm:text-2xl">Absensi</h1>
-        <p class="mt-0.5 text-xs text-gray-700">{{ $isManager ? 'Rekap kehadiran karyawan' : 'Riwayat kehadiran saya' }}</p>
+        <h1 class="font-display truncate text-base font-semibold text-[#1A1B23] sm:text-xl lg:text-2xl">Absensi</h1>
+        <p class="mt-0.5 truncate text-xs text-[#64748B]">{{ $isManager ? 'Rekap kehadiran karyawan' : 'Riwayat kehadiran saya' }}</p>
     </x-slot:heading>
 
     @if (session('status'))
-        <div role="status" class="mb-4 rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">{{ session('status') }}</div>
+        <div role="status" class="mb-4 rounded-lg border border-[#DCFCE7] bg-[#DCFCE7] px-4 py-3 text-sm text-[#15803D]">{{ session('status') }}</div>
     @endif
     @if (session('error'))
-        <div role="alert" class="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{{ session('error') }}</div>
+        <div role="alert" class="mb-4 rounded-lg border border-[#FFDAD6] bg-[#FFDAD6] px-4 py-3 text-sm text-[#93000A]">{{ session('error') }}</div>
     @endif
 
     @if ($canRecord)
         <div class="mb-4 flex justify-end">
             <a href="{{ route('attendance.record') }}"
-               class="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-cyan-500 to-indigo-700 px-4 py-2.5 text-sm font-medium text-white shadow-card hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500">
+               class="inline-flex w-full items-center justify-center gap-2 rounded bg-[#1D4ED8] px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-blue-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1D4ED8] sm:w-auto">
                 <x-icon name="camera" size="size-4" /> Catat Absensi
             </a>
         </div>
@@ -83,25 +83,25 @@
 
     {{-- ================= KEHADIRAN (ringkasan) ================= --}}
     @if ($summary)
-        <section class="rounded-2xl bg-white p-5 shadow-card sm:p-6" aria-labelledby="presence-heading">
+        <section class="rounded-lg border border-[#E2E8F0] bg-white p-4 shadow-sm sm:p-5" aria-labelledby="presence-heading">
             <div class="flex items-start justify-between gap-3">
-                <div>
-                    <h2 id="presence-heading" class="text-base font-semibold text-gray-900">Kehadiran</h2>
-                    <p class="mt-0.5 text-xs text-gray-500">
-                        {{ $summaryDate->locale('id')->translatedFormat('l, j F Y') }}
+                <div class="min-w-0">
+                    <h2 id="presence-heading" class="font-display text-base font-semibold text-[#1A1B23]">Kehadiran</h2>
+                    <div class="mt-1 flex flex-wrap items-center gap-2">
+                        <span class="text-xs text-[#64748B]">{{ $summaryDate->locale('id')->translatedFormat('l, j F Y') }}</span>
                         @unless ($summary['working_day'])
-                            <span class="ml-1 rounded bg-gray-100 px-1.5 py-0.5 text-gray-600">Bukan hari kerja</span>
+                            <span class="rounded border border-[#E2E8F0] bg-[#F8FAFC] px-2 py-0.5 text-xs font-medium text-[#64748B]">Bukan hari kerja</span>
                         @endunless
-                    </p>
+                    </div>
                 </div>
                 @if ($has('reports.index'))
                     <a href="{{ route('reports.index') }}" aria-label="Buka laporan"
-                       class="flex size-9 shrink-0 items-center justify-center rounded-lg border border-blue-500 text-gray-800 hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-blue-500">
+                       class="inline-flex size-9 shrink-0 items-center justify-center rounded border border-[#E2E8F0] text-[#64748B] hover:bg-slate-50 hover:text-[#1D4ED8] focus-visible:outline-2 focus-visible:outline-[#1D4ED8]">
                         <x-icon name="external" size="size-4" />
                     </a>
                 @else
                     <span aria-disabled="true" title="Halaman laporan belum tersedia"
-                          class="flex size-9 shrink-0 cursor-default items-center justify-center rounded-lg border border-blue-200 text-gray-400">
+                          class="inline-flex size-9 shrink-0 cursor-default items-center justify-center rounded border border-[#E2E8F0] text-slate-300">
                         <x-icon name="external" size="size-4" />
                     </span>
                 @endif
@@ -114,15 +114,15 @@
                     'Away' => [['Day Off', $summary['away']['day_off']], ['Time Off', $summary['away']['time_off']]],
                 ];
             @endphp
-            <div class="mt-5 grid divide-y divide-gray-200 rounded-lg border border-gray-200 md:grid-cols-[1.5fr_1.5fr_1fr] md:divide-x md:divide-y-0">
+            <div class="mt-4 grid grid-cols-1 gap-3 md:grid-cols-[1.5fr_1.5fr_1fr]">
                 @foreach ($groups as $group => $items)
-                    <div class="p-4 sm:p-5">
-                        <p class="text-xs font-medium text-gray-900">{{ $group }}</p>
-                        <dl class="mt-4 flex flex-wrap gap-x-8 gap-y-4">
+                    <div class="rounded-md border border-[#E2E8F0] bg-[#F8FAFC] p-3.5 sm:p-4">
+                        <p class="text-[13px] font-medium text-[#1A1B23]">{{ $group }}</p>
+                        <dl class="mt-3 grid {{ count($items) === 2 ? 'grid-cols-2' : 'grid-cols-3' }} gap-2">
                             @foreach ($items as [$label, $count])
                                 <div>
-                                    <dd class="text-xl font-semibold tabular-nums text-blue-700">{{ $count }}</dd>
-                                    <dt class="mt-1 text-xs text-gray-400">{{ $label }}</dt>
+                                    <dd class="font-display text-xl font-bold tabular-nums text-[#1D4ED8]">{{ $count }}</dd>
+                                    <dt class="mt-0.5 text-xs text-[#64748B]">{{ $label }}</dt>
                                 </div>
                             @endforeach
                         </dl>
@@ -194,80 +194,98 @@
              }"
              @attendance-evidence-open.window="openEvidence($event.detail)"
              @keydown.escape.window="closeEvidence()"
-             class="{{ $summary ? 'mt-6' : '' }} min-w-0 rounded-2xl bg-white p-5 shadow-card sm:p-6" aria-labelledby="approval-heading">
-        <h2 id="approval-heading" class="text-base font-semibold text-gray-900">{{ $isManager ? 'Persetujuan Absensi' : 'Riwayat Absensi' }}</h2>
+             class="{{ $summary ? 'mt-4 sm:mt-6' : '' }} min-w-0 rounded-lg border border-[#E2E8F0] bg-white p-4 shadow-sm sm:p-5" aria-labelledby="approval-heading">
+        <div class="flex items-center justify-between gap-3">
+            <h2 id="approval-heading" class="font-display text-base font-semibold text-[#1A1B23]">{{ $isManager ? 'Persetujuan Absensi' : 'Riwayat Absensi' }}</h2>
+            <span class="inline-flex items-center gap-1 rounded border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-1 text-xs font-medium tabular-nums text-[#64748B] lg:hidden" title="Jumlah filter aktif">
+                <x-icon name="filter" size="size-3.5" /> {{ $activeFilters }}/{{ $isManager ? 3 : 2 }}
+            </span>
+        </div>
 
-        <form method="GET" action="{{ route('attendance.index') }}" role="search" class="mt-5 flex flex-wrap items-center gap-3">
-            <span class="flex h-11 items-center gap-2 rounded-lg border border-gray-200 px-3 text-xs text-gray-500" title="Jumlah filter aktif (tanggal, divisi, status)">
+        <form method="GET" action="{{ route('attendance.index') }}" role="search" class="mt-4 flex flex-col gap-2.5 lg:flex-row lg:flex-wrap lg:items-center lg:gap-3">
+            <span class="hidden h-10 items-center gap-2 rounded border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-xs font-medium tabular-nums text-[#64748B] lg:flex" title="Jumlah filter aktif (tanggal, divisi, status)">
                 <x-icon name="filter" size="size-4" /> {{ $activeFilters }}/{{ $isManager ? 3 : 2 }}
             </span>
 
-            <div class="relative min-w-40 flex-1">
+            <div class="relative min-w-0 flex-1">
                 <label for="att-search" class="sr-only">Cari nama atau NIK</label>
-                <span class="pointer-events-none absolute inset-y-0 left-3 flex items-center text-gray-500"><x-icon name="search" size="size-4" /></span>
+                <span class="pointer-events-none absolute inset-y-0 left-3 flex items-center text-[#64748B]"><x-icon name="search" size="size-4" /></span>
                 <input id="att-search" type="search" name="q" value="{{ $filters['q'] }}" maxlength="100" placeholder="Search"
-                       class="h-11 w-full rounded-lg border border-gray-300 pl-9 pr-3 text-xs text-gray-700 placeholder-gray-400 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500">
+                       class="h-10 w-full rounded border border-[#E2E8F0] bg-white pl-9 pr-3 text-sm text-[#1A1B23] placeholder-[#64748B] focus:border-[#1D4ED8] focus:outline-none focus:ring-1 focus:ring-[#1D4ED8] lg:text-xs">
             </div>
 
-            <div class="relative">
-                <label for="att-date" class="sr-only">Tanggal</label>
-                <input id="att-date" type="date" name="date" value="{{ $dateValue }}" @change="$el.form.requestSubmit()"
-                       class="h-11 rounded-lg border border-gray-300 bg-white px-3 text-xs text-gray-700 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500">
-            </div>
-
-            @if ($isManager)
-                <div class="relative">
-                    <label for="att-division" class="sr-only">Divisi</label>
-                    <select id="att-division" name="division" @change="$el.form.requestSubmit()"
-                            class="h-11 w-36 appearance-none rounded-lg border border-gray-300 bg-white pl-3 pr-9 text-xs text-gray-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500">
-                        <option value="">Divisi</option>
-                        @foreach ($departments as $d)
-                            <option value="{{ $d->id_departemen }}" @selected($filters['division'] === $d->id_departemen)>{{ $d->nama_departemen }}</option>
-                        @endforeach
-                    </select>
-                    <span class="pointer-events-none absolute inset-y-0 right-3 flex items-center text-gray-500"><x-icon name="chevron-down" size="size-4" /></span>
+            <div class="grid grid-cols-2 gap-2.5 lg:contents">
+                <div class="relative min-w-0">
+                    <label for="att-date" class="sr-only">Tanggal</label>
+                    <input id="att-date" type="date" name="date" value="{{ $dateValue }}" @change="$el.form.requestSubmit()"
+                           class="h-10 w-full rounded border border-[#E2E8F0] bg-white px-3 text-xs text-[#1A1B23] focus:border-[#1D4ED8] focus:outline-none focus:ring-1 focus:ring-[#1D4ED8]">
                 </div>
-            @endif
+
+                @if ($isManager)
+                    <div class="relative min-w-0">
+                        <label for="att-division" class="sr-only">Divisi</label>
+                        <select id="att-division" name="division" @change="$el.form.requestSubmit()"
+                                class="h-10 w-full appearance-none rounded border border-[#E2E8F0] bg-white pl-3 pr-8 text-xs text-[#1A1B23] focus:border-[#1D4ED8] focus:outline-none focus:ring-1 focus:ring-[#1D4ED8] lg:w-36">
+                            <option value="">Divisi</option>
+                            @foreach ($departments as $d)
+                                <option value="{{ $d->id_departemen }}" @selected($filters['division'] === $d->id_departemen)>{{ $d->nama_departemen }}</option>
+                            @endforeach
+                        </select>
+                        <span class="pointer-events-none absolute inset-y-0 right-2.5 flex items-center text-[#64748B]"><x-icon name="chevron-down" size="size-4" /></span>
+                    </div>
+                @endif
+            </div>
 
             <div class="relative">
                 <label for="att-status" class="sr-only">Status</label>
                 <select id="att-status" name="status" @change="$el.form.requestSubmit()"
-                        class="h-11 w-44 appearance-none rounded-lg border border-gray-300 bg-white pl-3 pr-9 text-xs text-gray-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500">
+                        class="h-10 w-full appearance-none rounded border border-[#E2E8F0] bg-white pl-3 pr-8 text-xs text-[#1A1B23] focus:border-[#1D4ED8] focus:outline-none focus:ring-1 focus:ring-[#1D4ED8] lg:w-44">
                     <option value="">Status</option>
                     @foreach ($statusOptions as $value => $label)
                         <option value="{{ $value }}" @selected($filters['status'] === $value)>{{ $label }}</option>
                     @endforeach
                 </select>
-                <span class="pointer-events-none absolute inset-y-0 right-3 flex items-center text-gray-500"><x-icon name="chevron-down" size="size-4" /></span>
+                <span class="pointer-events-none absolute inset-y-0 right-2.5 flex items-center text-[#64748B]"><x-icon name="chevron-down" size="size-4" /></span>
             </div>
 
-            <a href="{{ route('attendance.export.xlsx', $query) }}"
-               class="flex h-11 items-center gap-2 rounded-lg bg-emerald-50 px-4 text-xs text-gray-800 shadow-card hover:bg-emerald-100 focus-visible:outline-2 focus-visible:outline-emerald-600">
-                <x-icon name="excel" size="size-4" class="text-emerald-700" /> Export
-                <span class="sr-only">ke Excel</span>
-            </a>
-            <a href="{{ route('attendance.export.print', $query) }}" target="_blank" rel="noopener"
-               class="flex h-11 items-center gap-2 rounded-lg bg-red-50 px-4 text-xs text-gray-800 shadow-card hover:bg-red-100 focus-visible:outline-2 focus-visible:outline-red-600">
-                <x-icon name="pdf" size="size-4" class="text-red-600" /> Export
-                <span class="sr-only">ke PDF (cetak)</span>
-            </a>
+            <div class="grid grid-cols-2 gap-2.5 pt-0.5 lg:contents">
+                <a href="{{ route('attendance.export.xlsx', $query) }}"
+                   class="inline-flex h-10 items-center justify-center gap-1.5 rounded bg-[#DCFCE7] px-3 text-[13px] font-medium text-[#15803D] hover:bg-emerald-200/70 focus-visible:outline-2 focus-visible:outline-[#15803D]">
+                    <x-icon name="excel" size="size-4" /> Export Excel
+                </a>
+                <a href="{{ route('attendance.export.print', $query) }}" target="_blank" rel="noopener"
+                   class="inline-flex h-10 items-center justify-center gap-1.5 rounded bg-[#FFDAD6] px-3 text-[13px] font-medium text-[#93000A] hover:bg-red-200/70 focus-visible:outline-2 focus-visible:outline-[#93000A]">
+                    <x-icon name="pdf" size="size-4" /> Export PDF
+                </a>
+            </div>
         </form>
 
-        <div class="mobile-table-scroll mt-5 overflow-x-auto rounded-xl border border-gray-100">
-            <table class="mobile-card-table w-full min-w-[860px] text-left text-sm">
-                <thead>
-                    <tr class="bg-slate-100 text-gray-900">
-                        <th scope="col" class="rounded-tl-xl px-4 py-3 font-medium whitespace-nowrap">Employee Name</th>
-                        <th scope="col" class="px-4 py-3 font-medium whitespace-nowrap">Divisi</th>
-                        <th scope="col" class="px-4 py-3 text-center font-medium whitespace-nowrap">Check-in</th>
-                        <th scope="col" class="px-4 py-3 text-center font-medium whitespace-nowrap">Check-out</th>
-                        <th scope="col" class="px-4 py-3 text-center font-medium whitespace-nowrap">Evidence</th>
-                        <th scope="col" class="px-4 py-3 text-center font-medium whitespace-nowrap">Status</th>
-                        <th scope="col" class="rounded-tr-xl px-4 py-3 text-center font-medium whitespace-nowrap">Other</th>
-                    </tr>
-                </thead>
-                <tbody class="divide-y divide-gray-200">
-                    @forelse ($rows as $a)
+        @if ($rows->isEmpty())
+            <div class="mt-4 flex flex-col items-center justify-center gap-2 rounded-md border border-[#E2E8F0] bg-[#F8FAFC] p-6 text-center">
+                <x-icon name="calendar" size="size-8" class="text-[#64748B]" />
+                @if ($activeFilters > 0 || $filters['q'] !== '')
+                    <p class="text-sm text-[#64748B]">Tidak ada data absensi yang cocok dengan filter ini.</p>
+                    <a href="{{ route('attendance.index', ['date' => '']) }}" class="text-[13px] font-medium text-[#1D4ED8] hover:underline">Lihat semua tanggal</a>
+                @else
+                    <p class="text-sm text-[#64748B]">Belum ada data absensi.</p>
+                @endif
+            </div>
+        @else
+            <div class="mobile-table-scroll mt-4 overflow-x-auto rounded-lg border border-[#E2E8F0]">
+                <table class="mobile-card-table w-full min-w-[860px] text-left text-sm">
+                    <thead>
+                        <tr class="border-b border-[#E2E8F0] bg-[#F8FAFC] text-xs font-semibold text-[#434655]">
+                            <th scope="col" class="px-4 py-3 whitespace-nowrap">Employee Name</th>
+                            <th scope="col" class="px-4 py-3 whitespace-nowrap">Divisi</th>
+                            <th scope="col" class="px-4 py-3 text-center whitespace-nowrap">Check-in</th>
+                            <th scope="col" class="px-4 py-3 text-center whitespace-nowrap">Check-out</th>
+                            <th scope="col" class="px-4 py-3 text-center whitespace-nowrap">Evidence</th>
+                            <th scope="col" class="px-4 py-3 text-center whitespace-nowrap">Status</th>
+                            <th scope="col" class="px-4 py-3 text-center whitespace-nowrap">Other</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-[#E2E8F0]">
+                        @foreach ($rows as $a)
                         @php
                             $badge = $statusBadge[$a->status] ?? $statusBadge['hadir'];
                             $nama = $a->employee?->nama_lengkap ?? '-';
@@ -362,21 +380,11 @@
                                 @endif
                             </td>
                         </tr>
-                    @empty
-                        <tr>
-                            <td colspan="7" class="px-4 py-14 text-center text-sm text-gray-500">
-                                @if ($activeFilters > 0 || $filters['q'] !== '')
-                                    Tidak ada data absensi yang cocok dengan filter ini.
-                                    <a href="{{ route('attendance.index', ['date' => '']) }}" class="font-medium text-blue-600 hover:underline">Lihat semua tanggal</a>
-                                @else
-                                    Belum ada data absensi.
-                                @endif
-                            </td>
-                        </tr>
-                    @endforelse
+                    @endforeach
                 </tbody>
             </table>
         </div>
+        @endif
 
         <div x-cloak x-show="evidenceOpen" x-transition.opacity
              class="fixed inset-0 z-[60] flex items-center justify-center bg-gray-900/50 p-3 sm:p-5"
