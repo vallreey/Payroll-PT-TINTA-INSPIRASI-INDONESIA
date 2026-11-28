@@ -21,7 +21,8 @@ use Throwable;
  *  - akun & karyawan harus aktif dan sudah disetujui
  *  - satu baris per karyawan per hari (juga dijaga unique index di database)
  *  - foto + koordinat wajib untuk check-in maupun check-out (SRS FR-007, AC-005)
- *  - status "terlambat" bila check-in melewati jam masuk di config/attendance.php
+ *  - status "terlambat" bila check-in melewati jam masuk dari WorkCalendar
+    *  - check-in hanya pada hari kerja dan setelah batas waktu paling awal
  *  - atasan/HRD diberi notifikasi saat ada absensi baru yang menunggu persetujuan
  */
 class AttendanceService
@@ -53,6 +54,20 @@ class AttendanceService
         $this->assertCanRecord($employee);
 
         $now = CarbonImmutable::now();
+
+        if (! WorkCalendar::isPayableWorkingDay($now)) {
+            throw new AttendanceException(
+                'Hari ini bukan hari kerja. Anda tidak dapat melakukan check-in.'
+            );
+        }
+        
+        $earlyCutoff = WorkCalendar::earlyCutoff($now);
+        
+        if ($now->lessThan($earlyCutoff)) {
+            throw new AttendanceException(
+                'Check-in belum dibuka. Anda dapat mulai absen pukul '.$earlyCutoff->format('H:i').'.'
+            );
+        }
 
         if ($existing = $this->today($employee, $now)) {
             throw new AttendanceException(

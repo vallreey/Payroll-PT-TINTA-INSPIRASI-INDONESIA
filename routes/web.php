@@ -104,7 +104,7 @@ Route::middleware(['auth', EnsureAccountIsActive::class])->group(function () {
     Route::patch('/users/{user}/setujui', [UserController::class, 'approve'])->name('users.approve');
     Route::patch('/users/{user}/tolak', [UserController::class, 'reject'])->name('users.reject');
 
-    // ---------- Profil dan Settings ----------
+    // Profil Saya
     Route::get('/profile', [ProfileController::class, 'edit'])
     ->name('profile.edit');
 
@@ -143,12 +143,18 @@ Route::middleware(['auth', EnsureAccountIsActive::class])->group(function () {
     Route::put('/settings/preferensi', [SettingsController::class, 'updatePreferences'])
     ->name('settings.preferences.update');
 
-    // Keamanan Akun tetap ada di dropdown profil
+    // Keamanan Akun
     Route::get('/settings/keamanan-akun', [SettingsController::class, 'security'])
     ->name('settings.security');
 
     Route::put('/settings/keamanan-akun/password', [ProfileController::class, 'updatePassword'])
     ->name('settings.security.password');
+
+    Route::get('/settings/kalender-libur', [SettingsController::class, 'holidays'])
+    ->name('settings.holidays');
+
+    Route::put('/settings/kalender-libur', [SettingsController::class, 'updateHolidays'])
+        ->name('settings.holidays.update');
 
     // ---------- Izin & Cuti ----------
     // Karyawan mengajukan; atasan/HRD/Direktur/Super Admin menyetujui atau menolak (LeaveService).

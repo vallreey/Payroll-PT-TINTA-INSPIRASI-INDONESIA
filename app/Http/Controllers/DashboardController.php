@@ -43,7 +43,7 @@ class DashboardController extends Controller
     {
         $now = CarbonImmutable::now();
         $dayStart = $now->startOfDay();
-        $cutoff = $dayStart->setTimeFromTimeString((string) config('attendance.work_start', '09:00'));
+        $cutoff = WorkCalendar::workStart($now);
 
         $scopes = $this->statusScopes($dayStart, $cutoff);
         $scope = $this->scopedEmployees($user);
@@ -55,8 +55,8 @@ class DashboardController extends Controller
             $summary[$key] = $this->applyStatus(clone $scope, $key, $scopes)->count();
         }
 
-        // Di luar hari kerja (config/attendance.php) tidak ada yang dihitung "absent".
-        $workingDay = WorkCalendar::isWorkingDay($now);
+        // Di luar hari kerja, termasuk hari libur, tidak dihitung "absent".
+        $workingDay = WorkCalendar::isPayableWorkingDay($now);
         if (! $workingDay) {
             $summary['absent'] = 0;
         }
@@ -214,9 +214,7 @@ class DashboardController extends Controller
     {
         $now = CarbonImmutable::now();
         $employee = $user->employee;
-        $cutoffTime = $now->startOfDay()
-            ->setTimeFromTimeString((string) config('attendance.work_start', '09:00'))
-            ->format('H:i:s');
+        $cutoffTime = WorkCalendar::workStart($now)->format('H:i:s');
 
         $attendance = $employee?->attendances()
             ->where('tanggal', $now->toDateString())

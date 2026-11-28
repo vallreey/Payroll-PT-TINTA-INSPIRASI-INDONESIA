@@ -19,8 +19,7 @@ class DatabaseSeeder extends Seeder
         $this->call(PayrollSystemSeeder::class);
 
         User::factory()->approved()->create([
-            'username' => 'testuser',
-            'email' => 'test@example.com',
+            PenggunaSeeder::class,
         ]);
     }
 }

@@ -141,7 +141,7 @@
                         </a>
                         <a href="{{ route('settings.security') }}"
                             class="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm text-gray-700 hover:bg-gray-50">
-                            <x-icon name="key" size="size-4" />
+                            <x-icon name="settings" size="size-4" />
                             Keamanan Akun
                         </a>
  

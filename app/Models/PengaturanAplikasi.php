@@ -22,14 +22,16 @@ class PengaturanAplikasi extends Model
         ];
     }
 
-    public static function getValue(string $key, array $default = []): array
+    public static function getValue(string $key, mixed $default = null): mixed
     {
-        return static::query()->where('kunci', $key)->value('nilai') ?? $default;
+        $setting = static::where('kunci', $key)->first();
+
+        return $setting?->nilai ?? $default;
     }
 
-    public static function setValue(string $key, array $value): void
+    public static function setValue(string $key, mixed $value): void
     {
-        static::query()->updateOrCreate(
+        static::updateOrCreate(
             ['kunci' => $key],
             ['nilai' => $value]
         );
