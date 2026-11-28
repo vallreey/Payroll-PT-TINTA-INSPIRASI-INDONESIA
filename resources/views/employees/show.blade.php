@@ -52,6 +52,11 @@
 
             <div class="flex flex-wrap gap-2">
                 <a href="{{ route('employees.index') }}" class="inline-flex h-10 items-center rounded-lg border border-gray-300 px-4 text-xs text-gray-700 hover:bg-gray-50">Kembali</a>
+                @if ($canTrackLocation)
+                    <a href="{{ route('tracking.index', ['employee' => $employee->id_karyawan]) }}" class="inline-flex h-10 items-center gap-2 rounded-lg border border-blue-200 px-4 text-xs font-medium text-blue-700 hover:bg-blue-50">
+                        <x-icon name="tracking" size="size-4" /> Lihat Lokasi
+                    </a>
+                @endif
                 @if ($canUpdate)
                     <a href="{{ route('employees.edit', $employee) }}" class="inline-flex h-10 items-center gap-2 rounded-lg bg-blue-600 px-4 text-xs font-medium text-white hover:bg-blue-700">
                         <x-icon name="pencil" size="size-4" /> Edit

@@ -31,6 +31,14 @@ class LocationTrackingController extends Controller
             ->orderBy('nama_lengkap')
             ->get();
 
+        $requestedEmployeeId = filter_var($request->query('employee'), FILTER_VALIDATE_INT);
+        $requestedEmployee = $requestedEmployeeId === false
+            ? null
+            : $employees->firstWhere('id_karyawan', $requestedEmployeeId);
+        $selectedEmployeeId = $user->isApprover()
+            ? $requestedEmployee?->id_karyawan
+            : $user->employee?->id_karyawan;
+
         $employeeIds = $employees->modelKeys();
         $assignments = LocationAssignment::query()
             ->whereIn('id_karyawan', $employeeIds)
@@ -44,6 +52,7 @@ class LocationTrackingController extends Controller
         return view('tracking.index', [
             'user' => $user,
             'isManager' => $user->isApprover(),
+            'selectedEmployeeId' => $selectedEmployeeId,
             'employees' => $employees->map(fn (Employee $employee) => $this->employeePayload(
                 $employee,
                 $assignments->get($employee->id_karyawan, collect()),
@@ -93,7 +102,7 @@ class LocationTrackingController extends Controller
         $total = (clone $query)->count();
         $points = $query
             ->limit(5000)
-            ->get(['id_tracking', 'tanggal', 'waktu', 'latitude', 'longitude', 'created_at', 'is_simulated', 'keterangan'])
+            ->get(['id_tracking', 'tanggal', 'waktu', 'latitude', 'longitude', 'created_at', 'keterangan'])
             ->map(fn (LocationTracking $point) => $this->pointPayload($point));
         $assignments = LocationAssignment::query()
             ->where('id_karyawan', $employee->id_karyawan)
@@ -106,7 +115,6 @@ class LocationTrackingController extends Controller
                     'geofenceRadiusMeters' => self::GEOFENCE_RADIUS_METERS,
                     'visited' => $visit !== null,
                     'visitedAt' => $visit['recordedAt'] ?? null,
-                    'visitIsSimulated' => $visit['isSimulated'] ?? false,
                 ];
             });
 
@@ -130,14 +138,14 @@ class LocationTrackingController extends Controller
             'accuracy' => ['nullable', 'numeric', 'min:0', 'max:10000'],
         ]);
 
+        $recordedAt = now();
         $point = LocationTracking::create([
             'id_karyawan' => $employee->id_karyawan,
-            'tanggal' => now()->toDateString(),
-            'waktu' => now()->format('H:i:s'),
+            'tanggal' => $recordedAt->toDateString(),
+            'waktu' => $recordedAt->format('H:i:s'),
             'latitude' => $data['latitude'],
             'longitude' => $data['longitude'],
             'keterangan' => isset($data['accuracy']) ? 'Akurasi GPS ±'.round($data['accuracy']).' m' : null,
-            'is_simulated' => false,
         ]);
 
         return response()->json(['point' => $this->pointPayload($point)], 201);
@@ -204,14 +212,6 @@ class LocationTrackingController extends Controller
         return response()->json(['deleted' => true]);
     }
 
-    public function resetSimulation(Request $request): JsonResponse
-    {
-        $this->authorizeManager($request->user());
-        $deleted = LocationTracking::query()->where('is_simulated', true)->delete();
-
-        return response()->json(['deleted' => $deleted]);
-    }
-
     public function storePlace(Request $request): JsonResponse
     {
         $this->authorizeManager($request->user());
@@ -238,9 +238,9 @@ class LocationTrackingController extends Controller
     {
         $data = $request->validate(['q' => ['required', 'string', 'min:2', 'max:120']]);
         $response = Http::acceptJson()
-            ->withUserAgent('PayrollPTTintaInspirasi/1.0 ('.config('app.url').')')
+            ->withUserAgent(config('services.location.user_agent'))
             ->timeout(8)
-            ->get('https://nominatim.openstreetmap.org/search', [
+            ->get(rtrim(config('services.location.geocoding_url'), '/').'/search', [
                 'q' => $data['q'],
                 'format' => 'jsonv2',
                 'limit' => 6,
@@ -258,9 +258,9 @@ class LocationTrackingController extends Controller
         ]);
 
         $response = Http::acceptJson()
-            ->withUserAgent('PayrollPTTintaInspirasi/1.0 ('.config('app.url').')')
+            ->withUserAgent(config('services.location.user_agent'))
             ->timeout(8)
-            ->get('https://nominatim.openstreetmap.org/reverse', [
+            ->get(rtrim(config('services.location.geocoding_url'), '/').'/reverse', [
                 'lat' => $data['latitude'],
                 'lon' => $data['longitude'],
                 'format' => 'jsonv2',
@@ -284,38 +284,15 @@ class LocationTrackingController extends Controller
         ]);
 
         $response = Http::acceptJson()
-            ->withUserAgent('PayrollPTTintaInspirasi/1.0 ('.config('app.url').')')
+            ->withUserAgent(config('services.location.user_agent'))
             ->timeout(12)
-            ->get("https://router.project-osrm.org/route/v1/driving/{$coordinates}", [
+            ->get(rtrim(config('services.location.routing_url'), '/')."/route/v1/driving/{$coordinates}", [
                 'overview' => 'full',
                 'geometries' => 'geojson',
                 'steps' => 'false',
             ]);
 
         return response()->json($response->throw()->json());
-    }
-
-    public function simulate(Request $request, Employee $employee): JsonResponse
-    {
-        $this->authorizeManager($request->user());
-        $this->authorizeEmployee($request->user(), $employee);
-
-        $data = $request->validate([
-            'latitude' => ['required', 'numeric', 'between:-90,90'],
-            'longitude' => ['required', 'numeric', 'between:-180,180'],
-        ]);
-
-        $point = LocationTracking::create([
-            'id_karyawan' => $employee->id_karyawan,
-            'tanggal' => now()->toDateString(),
-            'waktu' => now()->format('H:i:s'),
-            'latitude' => $data['latitude'],
-            'longitude' => $data['longitude'],
-            'keterangan' => 'Lokasi simulasi',
-            'is_simulated' => true,
-        ]);
-
-        return response()->json(['point' => $this->pointPayload($point)], 201);
     }
 
     private function employeeQuery(User $user): Builder
@@ -358,11 +335,10 @@ class LocationTrackingController extends Controller
                 'latitude' => (float) $latest->latitude,
                 'longitude' => (float) $latest->longitude,
                 'updatedAt' => $updatedAt?->toIso8601String(),
-                'isSimulated' => (bool) $latest->is_simulated,
             ] : null,
-            'status' => $updatedAt && $updatedAt->greaterThanOrEqualTo(now()->subMinutes(5))
-                ? 'live'
-                : 'offline',
+            'status' => ! $latest
+                ? 'none'
+                : ($updatedAt && $updatedAt->greaterThanOrEqualTo(now()->subMinutes(5)) ? 'recent' : 'stale'),
             'assignments' => $assignments->map(fn (LocationAssignment $assignment) => $this->assignmentPayload($assignment))->values(),
             'assignment' => $assignments->first() ? $this->assignmentPayload($assignments->first()) : null,
         ];
@@ -382,7 +358,7 @@ class LocationTrackingController extends Controller
             ->whereBetween('longitude', [$longitude - $longitudeDelta, $longitude + $longitudeDelta])
             ->orderBy('waktu')
             ->orderBy('id_tracking')
-            ->get(['id_tracking', 'tanggal', 'waktu', 'latitude', 'longitude', 'is_simulated'])
+            ->get(['id_tracking', 'tanggal', 'waktu', 'latitude', 'longitude'])
             ->first(fn (LocationTracking $point): bool => $this->distanceMeters(
                 $latitude,
                 $longitude,
@@ -437,7 +413,6 @@ class LocationTrackingController extends Controller
             'time' => $point->waktu,
             'recordedAt' => CarbonImmutable::parse($point->tanggal.' '.$point->waktu)->toIso8601String(),
             'createdAt' => $point->created_at?->toIso8601String(),
-            'isSimulated' => (bool) $point->is_simulated,
             'note' => $point->keterangan,
         ];
     }

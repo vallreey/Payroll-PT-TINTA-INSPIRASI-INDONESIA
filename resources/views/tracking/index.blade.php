@@ -1,7 +1,7 @@
 <x-app-layout title="Tracking Lokasi">
     <x-slot:heading>
         <h1 class="text-xl font-semibold text-gray-900 sm:text-2xl">Tracking Lokasi</h1>
-        <p class="mt-0.5 text-xs text-gray-600">Pantau lokasi dan pergerakan karyawan secara real-time.</p>
+        <p class="mt-0.5 text-xs text-gray-600">Pantau pembaruan lokasi GPS yang dibagikan oleh karyawan.</p>
     </x-slot:heading>
 
     @push('styles')
@@ -18,7 +18,8 @@
             #map-shell:fullscreen #tracking-map { flex: 1; min-height: 0; height: auto; }
             #map-shell:fullscreen > .map-legend { flex: none; }
             .employee-pin { display: grid; width: 34px; height: 34px; place-items: center; border: 3px solid white; border-radius: 9999px; background: #2563eb; box-shadow: 0 2px 8px #0f172a55; color: white; font: 600 12px Poppins, sans-serif; }
-            .employee-pin.is-offline { background: #94a3b8; }
+            .employee-pin.is-stale { background: #94a3b8; }
+            .employee-pin.is-selected { outline: 3px solid #f59e0b; outline-offset: 2px; transform: scale(1.15); }
             .leaflet-popup-content-wrapper { border-radius: 12px; }
             .leaflet-popup-content { margin: 10px 14px; font: 12px Poppins, sans-serif; }
             .destination-tooltip { max-width: 180px; overflow: hidden; text-overflow: ellipsis; font: 600 11px Poppins, sans-serif; }
@@ -29,8 +30,11 @@
         window.trackingConfig = {{ Illuminate\Support\Js::from([
             'isManager' => $isManager,
             'selfEmployeeId' => $user->employee?->id_karyawan,
+            'selectedEmployeeId' => $selectedEmployeeId,
             'employees' => $employees,
             'places' => $places,
+            'mapTileUrl' => config('services.location.tile_url'),
+            'mapAttribution' => config('services.location.tile_attribution'),
             'routes' => [
                 'data' => route('tracking.data'),
                 'historyPrefix' => url('/tracking-lokasi/karyawan').'/',
@@ -41,8 +45,6 @@
                 'search' => route('tracking.search'),
                 'reverse' => route('tracking.reverse'),
                 'route' => route('tracking.route'),
-                'simulationPrefix' => url('/tracking-lokasi/simulation').'/',
-                'simulationReset' => route('tracking.simulation.reset'),
             ],
         ]) }};
     </script>
@@ -63,7 +65,7 @@
             <article class="rounded-2xl bg-white p-4 shadow-card sm:p-5">
                 <div class="flex items-center gap-3">
                     <span class="grid size-10 place-items-center rounded-full bg-green-100"><span class="size-3 rounded-full bg-green-500"></span></span>
-                    <div><p class="text-xs text-gray-500">Sedang online</p><p id="live-count" class="text-xl font-semibold">0</p></div>
+                    <div><p class="text-xs text-gray-500">Pembaruan &lt;5 menit</p><p id="recent-count" class="text-xl font-semibold">0</p></div>
                 </div>
             </article>
             <article class="rounded-2xl bg-white p-4 shadow-card sm:p-5">
@@ -139,8 +141,8 @@
                     <span class="inline-flex items-center gap-1.5"><span class="size-2.5 rounded-full bg-green-600"></span>Mulai</span>
                     <span class="inline-flex items-center gap-1.5"><span class="size-2.5 rounded-full bg-amber-500"></span>Kunjungan</span>
                     <span class="inline-flex items-center gap-1.5"><span class="size-2.5 rounded-full bg-red-600"></span>Terakhir tercatat</span>
-                    <span class="inline-flex items-center gap-1.5"><span class="size-2.5 rounded-full bg-violet-600"></span>Live</span>
-                    <span class="inline-flex items-center gap-1.5"><span class="size-2.5 rounded-full bg-gray-400"></span>Offline</span>
+                    <span class="inline-flex items-center gap-1.5"><span class="size-2.5 rounded-full bg-violet-600"></span>Lokasi terbaru</span>
+                    <span class="inline-flex items-center gap-1.5"><span class="size-2.5 rounded-full bg-gray-400"></span>Pembaruan lama</span>
                     <span class="inline-flex items-center gap-1.5"><span class="grid size-4 place-items-center rounded-full bg-indigo-600 text-[10px] text-white">🎯</span>Tujuan admin</span>
                     <span class="inline-flex items-center gap-1.5"><img src="{{ asset('images/lokasi2.png') }}" alt="" class="size-3.5">Lokasi tersimpan</span>
                     <span class="ml-auto">Peta © OpenStreetMap</span>
@@ -152,30 +154,12 @@
                 <section class="rounded-2xl bg-white p-4 shadow-card sm:p-5" aria-labelledby="activity-heading">
                     <div class="flex items-center justify-between">
                         <div><h2 id="activity-heading" class="font-semibold text-gray-900">Aktivitas lokasi</h2><p class="mt-1 text-xs text-gray-500">Pembaruan terbaru</p></div>
-                        <span class="flex items-center gap-1.5 text-[11px] font-medium text-green-600"><span class="size-2 rounded-full bg-green-500"></span>LIVE</span>
+                        <span class="text-[11px] text-gray-500">Status berdasarkan waktu pembaruan GPS</span>
                     </div>
                     <ul id="activity-list" class="mt-4 max-h-[250px] divide-y divide-gray-100 overflow-y-auto"></ul>
                     <p id="activity-empty" class="hidden py-8 text-center text-xs text-gray-500">Belum ada lokasi yang dibagikan.</p>
                 </section>
 
-                @if ($isManager)
-                    <section class="rounded-2xl border border-dashed border-blue-200 bg-blue-50/60 p-4 sm:p-5" aria-labelledby="simulation-heading">
-                        <div class="flex items-start gap-3">
-                            <span class="grid size-9 shrink-0 place-items-center rounded-xl bg-white text-blue-700 shadow-sm">▶</span>
-                            <div class="min-w-0 flex-1">
-                                <h2 id="simulation-heading" class="font-semibold text-gray-900">Simulasi lokasi</h2>
-                                <p class="mt-1 text-xs leading-5 text-gray-600">Uji pergerakan pada peta tanpa GPS. Titik simulasi selalu diberi label khusus.</p>
-                            </div>
-                        </div>
-                        <div class="mt-4 flex flex-col gap-2 sm:flex-row">
-                            <label class="sr-only" for="simulation-employee">Karyawan simulasi</label>
-                            <select id="simulation-employee" class="w-full min-w-0 flex-1 rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs sm:w-auto"></select>
-                            <button id="toggle-simulation" type="button" class="w-full shrink-0 rounded-lg bg-gray-900 px-3 py-2 text-xs font-semibold text-white hover:bg-gray-700 sm:w-auto">Mulai simulasi</button>
-                            <button id="reset-simulation" type="button" class="w-full shrink-0 rounded-lg border border-red-200 bg-white px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-50 sm:w-auto">Reset Simulasi</button>
-                        </div>
-                        <p id="simulation-status" class="mt-2 text-[11px] text-gray-500" aria-live="polite">Pilih karyawan untuk memulai.</p>
-                    </section>
-                @endif
             </aside>
         </section>
 

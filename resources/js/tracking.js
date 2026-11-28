@@ -30,6 +30,19 @@ if (config && root) {
         '"': '&quot;',
         "'": '&#039;',
     })[character])
+    const getLocationCoordinates = (location) => {
+        if (!location || location.latitude == null || location.longitude == null) return null
+        if (typeof location.latitude === 'string' && location.latitude.trim() === '') return null
+        if (typeof location.longitude === 'string' && location.longitude.trim() === '') return null
+
+        const latitude = Number(location.latitude)
+        const longitude = Number(location.longitude)
+        if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return null
+        if (latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) return null
+
+        return [latitude, longitude]
+    }
+    const locationIconMarkup = '<svg class="size-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/></svg>'
 
     const request = async (url, options = {}) => {
         const response = await fetch(url, {
@@ -152,7 +165,9 @@ if (config && root) {
         journeyMapBaseLayer: null,
         journeyMapRouteLayer: null,
         journeyMapLayer: null,
+        selectedJourneyMarker: null,
         markerLayer: null,
+        employeeMarkers: new Map(),
         destinationLayer: null,
         annotationLayer: null,
         vehicleMarker: null,
@@ -163,6 +178,7 @@ if (config && root) {
         destinationSelectHandler: null,
         initialize(container, options = {}) {
             this.destroy()
+            const { center, zoom, ...mapOptions } = options
             this.instance = L.map(container, {
                 zoomControl: true,
                 scrollWheelZoom: true,
@@ -170,7 +186,7 @@ if (config && root) {
                 zoomSnap: 0.5,
                 zoomDelta: 0.5,
                 doubleClickZoom: false,
-                ...options,
+                ...mapOptions,
             })
             this.setBaseLayer('osm')
             this.routeLayer = L.polyline([], { color: '#2563eb', weight: 5, opacity: 0.9 }).addTo(this.instance)
@@ -180,7 +196,8 @@ if (config && root) {
             this.destinationLayer = L.layerGroup().addTo(this.instance)
             this.annotationLayer = L.layerGroup().addTo(this.instance)
             this.instance.on('click', (event) => this.clickHandler?.([event.latlng.lat, event.latlng.lng]))
-            this.instance.setView(options.center ?? [-7.4243, 109.2302], options.zoom ?? 14)
+            if (center) this.instance.setView(center, zoom ?? 14)
+            else this.instance.fitWorld()
 
             return this.instance
         },
@@ -198,10 +215,11 @@ if (config && root) {
                 wheelPxPerZoomLevel: 60,
                 zoomSnap: 0.5,
                 zoomDelta: 0.5,
-            }).setView([-7.4243, 109.2302], 13)
-            this.journeyMapBaseLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            })
+            this.journeyMapInstance.fitWorld()
+            this.journeyMapBaseLayer = L.tileLayer(config.mapTileUrl, {
                 maxZoom: 19,
-                attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+                attribution: config.mapAttribution,
             }).addTo(this.journeyMapInstance)
             this.journeyMapRouteLayer = L.polyline([], {
                 color: '#2563eb',
@@ -222,17 +240,33 @@ if (config && root) {
             const bounds = L.featureGroup([this.journeyMapRouteLayer, this.journeyMapLayer]).getBounds()
             if (bounds.isValid()) this.journeyMapInstance.fitBounds(bounds, { padding: [28, 28], maxZoom: 16 })
         },
-        panToJourney(point) {
-            this.journeyMapInstance?.panTo(point, { animate: false })
+        focusJourneyPoint(point, employeeName) {
+            const coordinates = getLocationCoordinates(point)
+            if (!coordinates || !this.journeyMapInstance || !this.journeyMapLayer) return false
+            if (this.selectedJourneyMarker) this.journeyMapLayer.removeLayer(this.selectedJourneyMarker)
+
+            this.selectedJourneyMarker = L.circleMarker(coordinates, {
+                radius: 12,
+                color: '#f59e0b',
+                weight: 5,
+                fillColor: '#2563eb',
+                fillOpacity: 1,
+            }).addTo(this.journeyMapLayer)
+            const recordedAt = point.recordedAt ?? point.updatedAt
+            this.selectedJourneyMarker.bindPopup(`<strong>${escapeHtml(employeeName ?? 'Karyawan')}</strong><br>${recordedAt ? formatTime(recordedAt) : 'Waktu tidak tersedia'}${point.note ? `<br>${escapeHtml(point.note)}` : ''}`)
+            this.journeyMapInstance.flyTo(coordinates, 17, { animate: true, duration: 0.8 })
+            this.selectedJourneyMarker.openPopup()
+
+            return true
         },
         setBaseLayer(layer) {
             if (!this.instance) return
             if (this.baseLayer) this.instance.removeLayer(this.baseLayer)
             this.baseLayer = L.tileLayer(layer === 'osm'
-                ? 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png'
+                ? config.mapTileUrl
                 : layer, {
                 maxZoom: 19,
-                attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+                attribution: config.mapAttribution,
             }).addTo(this.instance)
         },
         setRoute(route, options = {}) {
@@ -243,10 +277,11 @@ if (config && root) {
                 : route?.coordinates?.map((point) => [point[1], point[0]]) ?? []
             layer.setLatLngs(points)
         },
-        setJourney(points, visits, realtimePoint = null, destinations = []) {
+        setJourney(points, visits, recentPoint = null, destinations = []) {
             if (!this.journeyMapLayer || !this.journeyMapRouteLayer) return
             this.journeyMapLayer.clearLayers()
             this.currentJourneyMarker = null
+            this.selectedJourneyMarker = null
             this.journeyMapRouteLayer.setLatLngs(points.map((point) => [point.latitude, point.longitude]))
             if (points.length) {
                 const start = points[0]
@@ -301,7 +336,7 @@ if (config && root) {
                 marker.on('click', () => this.journeyPointHandler?.({ type: 'destination', destination }))
             })
 
-            this.setCurrentJourneyLocation(realtimePoint)
+            this.setCurrentJourneyLocation(recentPoint)
         },
         setCurrentJourneyLocation(point) {
             if (!this.journeyMapLayer) return
@@ -312,27 +347,37 @@ if (config && root) {
                 radius: 10,
                 color: '#fff',
                 weight: 3,
-                fillColor: point.isSimulated ? '#f59e0b' : '#7c3aed',
+                fillColor: '#7c3aed',
                 fillOpacity: 1,
             }).addTo(this.journeyMapLayer)
-            this.currentJourneyMarker.bindPopup(point.isSimulated
-                ? '<strong>Lokasi terkini · Simulasi</strong>'
-                : '<strong>Lokasi terkini · Real-time</strong>')
+            this.currentJourneyMarker.bindPopup('<strong>Lokasi terbaru</strong>')
             this.currentJourneyMarker.on('click', () => this.journeyPointHandler?.({ type: 'current', point }))
         },
-        setMarkers(markers) {
+        setMarkers(markers, selectedId) {
             if (!this.markerLayer) return
             this.markerLayer.clearLayers()
+            this.employeeMarkers.clear()
             markers.forEach((employee) => {
-                if (!employee.location) return
+                const coordinates = getLocationCoordinates(employee.location)
+                if (!coordinates) return
                 const initials = employee.name.split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase()
-                const className = employee.status === 'live' ? 'employee-pin' : 'employee-pin is-offline'
-                const marker = L.marker([employee.location.latitude, employee.location.longitude], {
+                const isSelected = String(employee.id) === String(selectedId)
+                const className = [
+                    'employee-pin',
+                    employee.status === 'recent' ? '' : 'is-stale',
+                    isSelected ? 'is-selected' : '',
+                ].filter(Boolean).join(' ')
+                const marker = L.marker(coordinates, {
                     icon: L.divIcon({ className: '', html: `<span class="${className}">${escapeHtml(initials)}</span>`, iconSize: [34, 34], iconAnchor: [17, 17] }),
                 }).addTo(this.markerLayer)
-                marker.bindPopup(`<strong>${escapeHtml(employee.name)}</strong><br>${employee.status === 'live' ? 'Online' : 'Offline'}${employee.location.isSimulated ? ' · Simulasi' : ''}`)
+                marker.setZIndexOffset(isSelected ? 1000 : 0)
+                marker.bindPopup(`<strong>${escapeHtml(employee.name)}</strong><br>${employee.status === 'recent' ? 'Pembaruan kurang dari 5 menit' : 'Pembaruan lebih dari 5 menit'}`)
                 marker.on('click', () => this.markerSelectHandler?.(employee.id))
+                this.employeeMarkers.set(String(employee.id), marker)
             })
+        },
+        focusEmployee(id) {
+            this.employeeMarkers.get(String(id))?.openPopup()
         },
         setDestinations(destinations) {
             if (!this.destinationLayer) return
@@ -364,14 +409,14 @@ if (config && root) {
                 marker.bindPopup(`<strong>${escapeHtml(item.name)}</strong>${item.description ? `<br>${escapeHtml(item.description)}` : ''}`)
             })
         },
-        setVehicle(position, options = {}) {
+        setVehicle(position) {
             if (!this.instance) return
             if (this.vehicleMarker) this.instance.removeLayer(this.vehicleMarker)
             this.vehicleMarker = L.circleMarker(position, {
                 radius: 8,
                 color: '#fff',
                 weight: 3,
-                fillColor: options.isSimulated ? '#f59e0b' : '#2563eb',
+                fillColor: '#2563eb',
                 fillOpacity: 1,
             }).addTo(this.instance)
         },
@@ -420,6 +465,10 @@ if (config && root) {
     const LocationAPI = {
         getCurrentPosition(options = {}) {
             return new Promise((resolve, reject) => {
+                if (!window.isSecureContext) {
+                    reject(new Error('Akses GPS membutuhkan HTTPS atau localhost.'))
+                    return
+                }
                 if (!navigator.geolocation) {
                     reject(new Error('Browser ini tidak mendukung GPS.'))
                     return
@@ -428,6 +477,7 @@ if (config && root) {
             })
         },
         watchPosition(onUpdate, onError, options = {}) {
+            if (!window.isSecureContext) throw new Error('Akses GPS membutuhkan HTTPS atau localhost.')
             if (!navigator.geolocation) throw new Error('Browser ini tidak mendukung GPS.')
             return navigator.geolocation.watchPosition(onUpdate, onError, { enableHighAccuracy: true, maximumAge: 5000, ...options })
         },
@@ -447,7 +497,6 @@ if (config && root) {
         employeeSelect: document.getElementById('employee-select'),
         savedPlaceSearch: document.getElementById('saved-place-search'),
         savedPlaceResults: document.getElementById('saved-place-results'),
-        simulationEmployee: document.getElementById('simulation-employee'),
         employeeList: document.getElementById('employee-list'),
         employeeEmpty: document.getElementById('employee-empty'),
         activityList: document.getElementById('activity-list'),
@@ -470,15 +519,10 @@ if (config && root) {
     }
     let employees = config.employees ?? []
     let places = config.places ?? []
-    let selectedEmployeeId = config.isManager ? null : config.selfEmployeeId
+    let selectedEmployeeId = config.selectedEmployeeId ?? (config.isManager ? null : config.selfEmployeeId)
     let targetPoint = null
     let targetMarker = null
     let trackingWatchId = null
-    let simulationTimer = null
-    let simulationSendPromise = null
-    let simulationResetting = false
-    let simulationIndex = 0
-    let simulationPath = []
     let lastPositionSentAt = 0
     let trackingEnabled = false
     let placeSearchTimer = null
@@ -492,6 +536,22 @@ if (config && root) {
     const geocodeCache = new Map()
 
     const getSelectedEmployee = () => employees.find((employee) => String(employee.id) === String(selectedEmployeeId))
+    const centerEmployeeLocation = (employee) => {
+        const coordinates = getLocationCoordinates(employee?.location)
+        if (!coordinates) {
+            elements.mapStatus.textContent = employee?.location
+                ? 'Koordinat lokasi tidak valid; peta tidak dipindahkan.'
+                : 'Lokasi karyawan belum tersedia; peta tidak dipindahkan.'
+            return false
+        }
+
+        MapController.flyTo(coordinates, 17)
+        MapController.focusEmployee(employee.id)
+        elements.mapStatus.textContent = employee.status === 'recent'
+            ? `Menampilkan lokasi terakhir diterima ${relativeTime(employee.location.updatedAt)}.`
+            : `Lokasi mungkin sudah tidak aktual; terakhir diterima ${relativeTime(employee.location.updatedAt)}.`
+        return true
+    }
     const formatTime = (date) => date ? new Intl.DateTimeFormat('id-ID', { hour: '2-digit', minute: '2-digit' }).format(new Date(date)) : '-'
     const formatDate = (date) => new Intl.DateTimeFormat('id-ID', { dateStyle: 'long' }).format(new Date(`${date}T12:00:00`))
     const formatDuration = (milliseconds) => {
@@ -520,9 +580,11 @@ if (config && root) {
         if (minutes < 60) return `${minutes} menit lalu`
         return `${Math.floor(minutes / 60)} jam lalu`
     }
-    const statusBadge = (employee) => employee.status === 'live'
-        ? '<span class="rounded-full bg-green-50 px-2.5 py-1 text-[10px] font-medium text-green-700">Online</span>'
-        : '<span class="rounded-full bg-gray-100 px-2.5 py-1 text-[10px] font-medium text-gray-500">Offline</span>'
+    const statusBadge = (employee) => !employee.location
+        ? '<span class="rounded-full bg-gray-100 px-2.5 py-1 text-[10px] font-medium text-gray-500">Belum ada data</span>'
+        : employee.status === 'recent'
+            ? '<span class="rounded-full bg-green-50 px-2.5 py-1 text-[10px] font-medium text-green-700">Data baru</span>'
+            : '<span class="rounded-full bg-gray-100 px-2.5 py-1 text-[10px] font-medium text-gray-500">Data lama</span>'
 
     const renderEmployeeSelectors = () => {
         if (elements.employeeSelect) {
@@ -530,14 +592,6 @@ if (config && root) {
             elements.employeeSelect.innerHTML = '<option value="">Pilih karyawan</option>' + employees.map((employee) =>
                 `<option value="${employee.id}" ${String(employee.id) === String(selectedValue) ? 'selected' : ''}>${escapeHtml(employee.name)}</option>`,
             ).join('')
-        }
-        if (elements.simulationEmployee) {
-            const previous = elements.simulationEmployee.value
-            elements.simulationEmployee.innerHTML = '<option value="">Pilih karyawan</option>' + employees.map((employee) =>
-                `<option value="${employee.id}">${escapeHtml(employee.name)}</option>`,
-            ).join('')
-            if (employees.some((employee) => String(employee.id) === previous)) elements.simulationEmployee.value = previous
-            else if (selectedEmployeeId) elements.simulationEmployee.value = selectedEmployeeId
         }
     }
 
@@ -586,9 +640,9 @@ if (config && root) {
         const filteredEmployees = normalizedSearch
             ? employees.filter((employee) => employee.name.toLocaleLowerCase('id').includes(normalizedSearch))
             : employees
-        const liveCount = employees.filter((employee) => employee.status === 'live').length
+        const recentCount = employees.filter((employee) => employee.status === 'recent').length
         document.getElementById('employee-count').textContent = employees.length
-        document.getElementById('live-count').textContent = liveCount
+        document.getElementById('recent-count').textContent = recentCount
         document.getElementById('assignment-count').textContent = employees.reduce(
             (total, employee) => total + (employee.assignments?.length ?? (employee.assignment ? 1 : 0)),
             0,
@@ -604,16 +658,17 @@ if (config && root) {
             elements.employeeEmpty.textContent = 'Belum ada data karyawan untuk ditampilkan.'
         }
         elements.employeeList.innerHTML = filteredEmployees.map((employee) => {
-            const locationName = employee.assignment?.name ?? (employee.location ? 'Lokasi terakhir' : 'Belum ada data')
-            const coordinates = employee.location
-                ? `${employee.location.latitude.toFixed(5)}, ${employee.location.longitude.toFixed(5)}`
+            const locationCoordinates = getLocationCoordinates(employee.location)
+            const locationName = employee.assignment?.name ?? (locationCoordinates ? 'Lokasi terakhir' : 'Belum ada data')
+            const coordinates = locationCoordinates
+                ? `${locationCoordinates[0].toFixed(5)}, ${locationCoordinates[1].toFixed(5)}`
                 : '-'
             const photo = employee.photo
                 ? `<img src="${escapeHtml(employee.photo)}" alt="" class="size-6 rounded-full object-cover sm:size-9">`
                 : `<span class="grid size-6 place-items-center rounded-full bg-blue-100 text-[10px] font-semibold text-blue-700 sm:size-9 sm:text-xs">${escapeHtml(employee.name.slice(0, 1))}</span>`
 
             return `<tr data-select-employee="${employee.id}" tabindex="0" role="button" aria-label="Pilih karyawan ${escapeHtml(employee.name)}" aria-pressed="${String(employee.id) === String(selectedEmployeeId)}" class="cursor-pointer outline-none transition-colors hover:bg-blue-50/70 focus-visible:bg-blue-50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500 ${String(employee.id) === String(selectedEmployeeId) ? 'bg-blue-50/70' : ''}">
-                <td class="w-[45%] px-2 py-2 sm:w-auto sm:px-5 sm:py-3"><span class="flex items-center gap-2 text-left">${photo}<span class="min-w-0"><span class="block max-w-[72px] truncate font-medium text-gray-900 sm:max-w-none">${escapeHtml(employee.name)}</span><span class="block truncate text-[9px] text-gray-500 sm:text-[10px]">${employee.location?.isSimulated ? 'Data simulasi' : 'Karyawan'}</span></span></span></td>
+                <td class="w-[45%] px-2 py-2 sm:w-auto sm:px-5 sm:py-3"><span class="flex items-center gap-2 text-left">${photo}<span class="min-w-0"><span class="block max-w-[72px] truncate font-medium text-gray-900 sm:max-w-none">${escapeHtml(employee.name)}</span><span class="block truncate text-[9px] text-gray-500 sm:text-[10px]">Karyawan</span></span></span></td>
                 <td class="w-[25%] max-w-[72px] truncate px-2 py-2 text-gray-600 sm:w-auto sm:max-w-none sm:px-3 sm:py-3">${escapeHtml(employee.department)}</td>
                 <td class="w-[30%] px-2 py-2 sm:w-auto sm:px-3 sm:py-3"><span class="block max-w-[90px] truncate text-gray-800 sm:max-w-[130px]">${escapeHtml(locationName)}</span><span class="hidden text-[10px] text-gray-500 sm:block">${escapeHtml(coordinates)}</span></td>
                 <td class="hidden px-3 py-3 sm:table-cell">${statusBadge(employee)}</td>
@@ -627,14 +682,14 @@ if (config && root) {
             .slice(0, 8)
             .map((employee) => `<li class="flex items-center gap-2.5 py-3">
                 <span class="w-10 shrink-0 text-[10px] tabular-nums text-gray-500">${formatTime(employee.location.updatedAt)}</span>
-                <span class="grid size-8 shrink-0 place-items-center rounded-full ${employee.location.isSimulated ? 'bg-amber-100 text-amber-700' : 'bg-blue-100 text-blue-700'} text-[10px] font-semibold">${employee.location.isSimulated ? 'SIM' : escapeHtml(employee.name.slice(0, 1))}</span>
-                <span class="min-w-0 flex-1"><span class="block truncate text-xs font-medium text-gray-800">${escapeHtml(employee.name)}</span><span class="block truncate text-[10px] text-gray-400">${employee.location.isSimulated ? 'Lokasi simulasi' : employee.assignment?.name ?? 'Berbagi lokasi'}</span></span>
+                <span class="grid size-8 shrink-0 place-items-center rounded-full bg-blue-100 text-[10px] font-semibold text-blue-700">${escapeHtml(employee.name.slice(0, 1))}</span>
+                <span class="min-w-0 flex-1"><span class="block truncate text-xs font-medium text-gray-800">${escapeHtml(employee.name)}</span><span class="block truncate text-[10px] text-gray-400">${employee.assignment?.name ?? 'Lokasi GPS diterima'}</span></span>
                 ${statusBadge(employee)}
             </li>`).join('')
 
         elements.activityEmpty?.classList.toggle('hidden', employees.some((employee) => employee.location))
         renderEmployeeSelectors()
-        MapController.setMarkers(employees)
+        MapController.setMarkers(employees, selectedEmployeeId)
         const selectedEmployee = getSelectedEmployee()
         MapController.setDestinations(selectedEmployee
             ? (selectedEmployee.assignments ?? (selectedEmployee.assignment ? [selectedEmployee.assignment] : []))
@@ -656,19 +711,23 @@ if (config && root) {
             return
         }
 
-        status.textContent = employee.status === 'live' ? 'Online' : 'Offline'
-        status.className = `rounded-full px-2.5 py-1 text-[10px] font-medium ${employee.status === 'live' ? 'bg-green-50 text-green-700' : 'bg-gray-100 text-gray-500'}`
+        status.textContent = !employee.location ? 'Belum ada data' : employee.status === 'recent' ? 'Data baru' : 'Data lama'
+        status.className = `rounded-full px-2.5 py-1 text-[10px] font-medium ${employee.location && employee.status === 'recent' ? 'bg-green-50 text-green-700' : 'bg-gray-100 text-gray-500'}`
         const location = employee.location
+        const coordinates = getLocationCoordinates(location)
         const photo = employee.photo
             ? `<img src="${escapeHtml(employee.photo)}" alt="" class="size-12 rounded-full object-cover">`
             : `<span class="grid size-12 place-items-center rounded-full bg-blue-100 text-sm font-semibold text-blue-700">${escapeHtml(employee.name.slice(0, 1))}</span>`
         elements.employeeDetail.innerHTML = `<div class="flex items-center gap-3">${photo}<div class="min-w-0"><p class="truncate text-sm font-semibold text-gray-900">${escapeHtml(employee.name)}</p><p class="mt-0.5 truncate text-xs text-gray-500">${escapeHtml(employee.department)}</p></div></div>
             <dl class="mt-4 space-y-3 text-xs">
                 <div class="flex justify-between gap-3"><dt class="text-gray-500">Tujuan</dt><dd class="text-right font-medium text-gray-800">${escapeHtml(employee.assignment?.name ?? 'Belum ditentukan')}</dd></div>
-                <div class="flex justify-between gap-3"><dt class="text-gray-500">Pembaruan</dt><dd class="text-right text-gray-700">${escapeHtml(relativeTime(location?.updatedAt))}${location?.isSimulated ? ' · Simulasi' : ''}</dd></div>
-                <div class="flex justify-between gap-3"><dt class="text-gray-500">Koordinat</dt><dd class="text-right font-medium tabular-nums text-gray-800">${location ? `${location.latitude.toFixed(6)}, ${location.longitude.toFixed(6)}` : '-'}</dd></div>
+                <div class="flex justify-between gap-3"><dt class="text-gray-500">Pembaruan</dt><dd class="text-right text-gray-700">${escapeHtml(relativeTime(location?.updatedAt))}</dd></div>
+                <div class="flex justify-between gap-3"><dt class="text-gray-500">Koordinat</dt><dd class="text-right font-medium tabular-nums text-gray-800">${coordinates ? `${coordinates[0].toFixed(6)}, ${coordinates[1].toFixed(6)}` : '-'}</dd></div>
             </dl>
-            ${location?.isSimulated ? '<p class="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-[10px] text-amber-800">Data ini berasal dari mode simulasi, bukan GPS aktual.</p>' : ''}
+            <p class="mt-3 rounded-lg ${!location || !coordinates ? 'bg-amber-50 text-amber-800' : employee.status === 'recent' ? 'bg-green-50 text-green-800' : 'bg-amber-50 text-amber-800'} px-3 py-2 text-[11px]">
+                ${!location ? 'Lokasi karyawan belum dapat ditemukan.' : !coordinates ? 'Koordinat lokasi tidak valid.' : employee.status === 'recent' ? `Lokasi terakhir diterima ${escapeHtml(relativeTime(location.updatedAt))}.` : `Lokasi mungkin sudah tidak aktual; terakhir diterima ${escapeHtml(relativeTime(location.updatedAt))}.`}
+            </p>
+            ${coordinates ? `<button type="button" id="center-employee-location" class="mt-3 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border border-blue-200 px-3 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600">${locationIconMarkup}Lihat Lokasi</button>` : ''}
             ${config.isManager ? '<button type="button" id="show-history" class="mt-4 w-full rounded-lg bg-indigo-50 px-3 py-2.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100">Lihat Detail</button>' : ''}`
     }
 
@@ -765,7 +824,6 @@ if (config && root) {
                     departedAt: last.recordedAt,
                     durationMs,
                     sampleCount: group.points.length,
-                    isSimulated: group.points.some((point) => point.isSimulated),
                 }
             })
 
@@ -792,7 +850,6 @@ if (config && root) {
                 endedAt: segment.at(-1).recordedAt,
                 distanceMeters,
                 durationMs,
-                isSimulated: segment.some((point) => point.isSimulated),
             })
         }
 
@@ -861,47 +918,51 @@ if (config && root) {
         const visit = event.visit ?? (event.type === 'visit' ? event : null)
         const destination = event.destination
         const point = visit
-            ? { latitude: visit.latitude, longitude: visit.longitude }
+            ? currentJourney.points[visit.startIndex] ?? { latitude: visit.latitude, longitude: visit.longitude }
             : destination ?? event.point ?? event.from
         if (!point) return
+        const coordinates = getLocationCoordinates(point)
         const title = destination
             ? `${destinationGlyph(destination.icon)} ${destination.name}`
             : visit?.name ?? ({
             start: 'Lokasi awal',
             end: 'Lokasi terakhir tercatat',
-            current: event.point?.isSimulated ? 'Lokasi terkini · Simulasi' : 'Lokasi terkini · Real-time',
+            current: 'Lokasi terbaru',
         }[event.type] ?? 'Titik perjalanan')
         const arrivedAt = destination?.visitedAt ?? visit?.arrivedAt ?? event.startedAt ?? event.point?.recordedAt ?? event.point?.updatedAt ?? event.from?.recordedAt
         const departedAt = visit?.departedAt ?? event.endedAt ?? event.point?.recordedAt ?? event.point?.updatedAt ?? event.to?.recordedAt
         const durationMs = visit?.durationMs ?? event.durationMs ?? 0
 
         detail.classList.remove('hidden')
+        if (!coordinates) {
+            detail.innerHTML = `<div class="flex items-start justify-between gap-2"><h4 class="text-xs font-semibold text-gray-900">${escapeHtml(title)}</h4><button type="button" id="close-journey-point" class="text-gray-400 hover:text-gray-700" aria-label="Tutup detail">&times;</button></div><p class="mt-2 text-[10px] text-amber-700">Lokasi tidak tersedia untuk catatan ini.</p>`
+            document.getElementById('close-journey-point')?.addEventListener('click', () => detail.classList.add('hidden'))
+            return
+        }
         detail.innerHTML = `<div class="flex items-start justify-between gap-2"><h4 class="text-xs font-semibold text-gray-900">${escapeHtml(title)}</h4><button type="button" id="close-journey-point" class="text-gray-400 hover:text-gray-700" aria-label="Tutup detail">&times;</button></div>
             ${(destination?.description ?? visit?.description) ? `<p class="mt-1 text-[10px] text-gray-600">${escapeHtml(destination?.description ?? visit.description)}</p>` : ''}
             <dl class="mt-2 space-y-1.5 text-[10px]">
-                <div class="flex justify-between gap-3"><dt class="text-gray-500">Koordinat</dt><dd class="text-right font-medium tabular-nums text-gray-700">${point.latitude.toFixed(6)}, ${point.longitude.toFixed(6)}</dd></div>
+                <div class="flex justify-between gap-3"><dt class="text-gray-500">Koordinat</dt><dd class="text-right font-medium tabular-nums text-gray-700">${coordinates[0].toFixed(6)}, ${coordinates[1].toFixed(6)}</dd></div>
                 ${destination ? `<div class="flex justify-between gap-3"><dt class="text-gray-500">Status tujuan</dt><dd class="text-right text-gray-700">${destination.visited ? `Dikunjungi${destination.visitedAt ? ` · ${formatTime(destination.visitedAt)}` : ''}` : 'Belum dikunjungi'}</dd></div>
-                <div class="flex justify-between gap-3"><dt class="text-gray-500">Geofence</dt><dd class="text-right text-gray-700">Radius ${destination.geofenceRadiusMeters} m</dd></div>
-                ${destination.visitIsSimulated ? '<div class="font-medium text-amber-700">Kunjungan berdasarkan data simulasi</div>' : ''}` : ''}
+                <div class="flex justify-between gap-3"><dt class="text-gray-500">Geofence</dt><dd class="text-right text-gray-700">Radius ${destination.geofenceRadiusMeters} m</dd></div>` : ''}
                 <div class="flex justify-between gap-3"><dt class="text-gray-500">Tiba / tercatat</dt><dd class="text-right text-gray-700">${arrivedAt ? formatTime(arrivedAt) : '-'}</dd></div>
                 <div class="flex justify-between gap-3"><dt class="text-gray-500">Pergi / terakhir tercatat</dt><dd class="text-right text-gray-700">${departedAt ? formatTime(departedAt) : '-'}</dd></div>
                 <div class="flex justify-between gap-3"><dt class="text-gray-500">Durasi</dt><dd class="text-right text-gray-700">${formatDuration(durationMs)}</dd></div>
                 ${event.type === 'travel' ? `<div class="flex justify-between gap-3"><dt class="text-gray-500">Jarak GPS</dt><dd class="text-right text-gray-700">${formatDistance(event.distanceMeters)}</dd></div>` : ''}
-                ${visit?.isSimulated || event.point?.isSimulated ? '<div class="font-medium text-amber-700">Data simulasi</div>' : ''}
             </dl>`
         document.getElementById('close-journey-point')?.addEventListener('click', () => detail.classList.add('hidden'))
-        MapController.panToJourney([point.latitude, point.longitude])
+        MapController.focusJourneyPoint(point, getSelectedEmployee()?.name)
     }
 
     const renderJourney = (points, date, truncated = false, assignments = []) => {
         const employee = getSelectedEmployee()
         const summary = buildJourney(points)
         const isToday = date === localDateString()
-        const isLive = isToday && employee?.status === 'live' && employee.location
-        const realtimePoint = isLive ? employee.location : null
+        const hasRecentLocation = isToday && employee?.status === 'recent' && employee.location
+        const recentPoint = hasRecentLocation ? employee.location : null
         currentJourney = { points, visits: summary.visits, events: summary.events, assignments, date, truncated }
 
-        MapController.setJourney(points, summary.visits, realtimePoint, assignments)
+        MapController.setJourney(points, summary.visits, recentPoint, assignments)
         elements.journeyTimeline.replaceChildren()
         elements.journeySummary.replaceChildren()
         elements.journeyPointDetail.classList.add('hidden')
@@ -912,7 +973,6 @@ if (config && root) {
                 <span class="flex items-center justify-between gap-2"><span class="min-w-0 truncate text-[10px] font-semibold text-gray-800">${destinationGlyph(destination.icon)} ${escapeHtml(destination.name)}</span><span class="shrink-0 rounded-full ${destination.visited ? 'bg-green-50 text-green-700' : 'bg-gray-100 text-gray-600'} px-2 py-0.5 text-[9px] font-medium">${destination.visited ? 'Dikunjungi' : 'Belum dikunjungi'}</span></span>
                 <span class="mt-1 block text-[9px] text-gray-500">${destination.visited && destination.visitedAt ? `Tiba ${formatTime(destination.visitedAt)}` : `Tujuan admin · geofence ${destination.geofenceRadiusMeters} m`}</span>
                 ${destination.description ? `<span class="mt-1 block text-[9px] text-gray-600">${escapeHtml(destination.description)}</span>` : ''}
-                ${destination.visitIsSimulated ? '<span class="mt-1 block text-[9px] font-medium text-amber-700">Kunjungan berdasarkan data simulasi</span>' : ''}
             </button>`).join('')
 
         if (!points.length) {
@@ -924,7 +984,7 @@ if (config && root) {
             return
         }
 
-        elements.historyStatus.textContent = `${points.length}${truncated ? '+' : ''} titik GPS · ${formatDate(date)}${points.some((point) => point.isSimulated) ? ' · Termasuk data simulasi' : ''}`
+        elements.historyStatus.textContent = `${points.length}${truncated ? '+' : ''} titik GPS · ${formatDate(date)}`
         elements.journeyCount.textContent = `${summary.events.length} aktivitas`
         const summaryItems = [
             ['Jarak tercatat', formatDistance(summary.totalDistanceMeters)],
@@ -939,9 +999,9 @@ if (config && root) {
         const lastPoint = points.at(-1)
         const lastLocation = savedPlaceForPoint(lastPoint)?.name
             ?? `${lastPoint.latitude.toFixed(5)}, ${lastPoint.longitude.toFixed(5)}`
-        const latestStatus = isLive
-            ? (realtimePoint.isSimulated ? 'Lokasi simulasi aktif' : 'Karyawan sedang berbagi lokasi')
-            : `Terakhir tercatat ${formatTime(lastPoint.recordedAt)} · Tidak live`
+        const latestStatus = hasRecentLocation
+            ? 'Pembaruan GPS diterima dalam 5 menit terakhir'
+            : `Terakhir tercatat ${formatTime(lastPoint.recordedAt)} · pembaruan lebih dari 5 menit`
         elements.journeyLastStatus.innerHTML = `<span class="font-medium text-gray-700">Status lokasi terakhir:</span> ${escapeHtml(latestStatus)} <span class="block mt-1 text-gray-500">${escapeHtml(lastLocation)}</span>`
 
         if (truncated) {
@@ -949,17 +1009,25 @@ if (config && root) {
         }
 
         elements.journeyTimeline.innerHTML = destinationTimeline + summary.events.map((event, index) => {
+            const eventPoint = event.type === 'visit'
+                ? points[event.startIndex]
+                : event.point ?? event.from
+            const hasValidCoordinates = Boolean(getLocationCoordinates(eventPoint))
+            const locationAction = hasValidCoordinates
+                ? `<span class="mt-2 inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-blue-200 bg-white px-2.5 text-[10px] font-semibold text-blue-700">${locationIconMarkup}Lihat Lokasi</span>`
+                : '<span class="mt-2 inline-flex min-h-9 items-center rounded-lg bg-gray-100 px-2.5 text-[10px] font-medium text-gray-500">Lokasi tidak tersedia</span>'
+            const buttonState = hasValidCoordinates ? '' : 'disabled aria-disabled="true"'
             if (event.type === 'visit') {
-                return `<button type="button" data-journey-event="${index}" class="block w-full rounded-lg border border-gray-100 px-3 py-2.5 text-left transition hover:border-amber-200 hover:bg-amber-50/60 focus-visible:outline-2 focus-visible:outline-blue-500">
+                return `<button type="button" data-journey-event="${index}" ${buttonState} class="block w-full rounded-lg border border-gray-100 px-3 py-2.5 text-left transition hover:border-amber-200 hover:bg-amber-50/60 focus-visible:outline-2 focus-visible:outline-blue-500 disabled:cursor-not-allowed disabled:opacity-70">
                     <span class="flex items-center justify-between gap-2"><span class="text-[10px] font-semibold text-gray-800">${escapeHtml(event.name)}</span><span class="shrink-0 rounded-full bg-amber-50 px-2 py-0.5 text-[9px] font-medium text-amber-700">Kunjungan</span></span>
                     <span class="mt-1.5 flex flex-wrap justify-between gap-x-2 text-[9px] text-gray-500"><span>Tiba ${formatTime(event.arrivedAt)} · Pergi ${formatTime(event.departedAt)}</span><span>${formatDuration(event.durationMs)}</span></span>
-                    ${event.isSimulated ? '<span class="mt-1 block text-[9px] font-medium text-amber-700">Data simulasi</span>' : ''}
+                    ${locationAction}
                 </button>`
             }
-            return `<button type="button" data-journey-event="${index}" class="block w-full rounded-lg border border-gray-100 bg-slate-50/70 px-3 py-2.5 text-left transition hover:border-blue-200 hover:bg-blue-50/60 focus-visible:outline-2 focus-visible:outline-blue-500">
+            return `<button type="button" data-journey-event="${index}" ${buttonState} class="block w-full rounded-lg border border-gray-100 bg-slate-50/70 px-3 py-2.5 text-left transition hover:border-blue-200 hover:bg-blue-50/60 focus-visible:outline-2 focus-visible:outline-blue-500 disabled:cursor-not-allowed disabled:opacity-70">
                 <span class="flex items-center justify-between gap-2"><span class="text-[10px] font-semibold text-gray-800">Perjalanan GPS</span><span class="shrink-0 text-[9px] font-medium text-blue-700">${formatDistance(event.distanceMeters)}</span></span>
                 <span class="mt-1.5 flex flex-wrap justify-between gap-x-2 text-[9px] text-gray-500"><span>${formatTime(event.startedAt)} – ${formatTime(event.endedAt)}</span><span>${formatDuration(event.durationMs)}</span></span>
-                ${event.isSimulated ? '<span class="mt-1 block text-[9px] font-medium text-amber-700">Data simulasi</span>' : ''}
+                ${locationAction}
             </button>`
         }).join('')
     }
@@ -995,6 +1063,9 @@ if (config && root) {
             if (route?.geometry?.coordinates) {
                 MapController.setRoute(route.geometry.coordinates, { geoJson: true })
                 elements.assignmentMessage && (elements.assignmentMessage.textContent = `${(route.distance / 1000).toFixed(1)} km · estimasi ${Math.max(1, Math.round(route.duration / 60))} menit`)
+            } else {
+                MapController.setRoute([], { history: false })
+                elements.assignmentMessage && (elements.assignmentMessage.textContent = 'Rute tidak ditemukan untuk titik yang dipilih.')
             }
         } catch (error) {
             elements.assignmentMessage && (elements.assignmentMessage.textContent = `Rute tidak dapat dimuat: ${error.message}`)
@@ -1029,7 +1100,7 @@ if (config && root) {
         }
     }
 
-    const selectEmployee = (id) => {
+    const selectEmployee = (id, focusLocation = false) => {
         const changed = String(selectedEmployeeId ?? '') !== String(id ?? '')
         selectedEmployeeId = id
         if (changed) {
@@ -1042,17 +1113,19 @@ if (config && root) {
         if (elements.employeeSelect) elements.employeeSelect.value = String(id ?? '')
         renderEmployees()
         const employee = getSelectedEmployee()
-        if (employee?.location) {
-            MapController.setVehicle(
-                [employee.location.latitude, employee.location.longitude],
-                { isSimulated: employee.location.isSimulated },
-            )
+        const coordinates = getLocationCoordinates(employee?.location)
+        if (coordinates) {
+            MapController.setVehicle(coordinates)
         }
-        const primaryAssignment = employee?.assignments?.[0] ?? employee?.assignment
-        if (primaryAssignment) {
-            setTarget({ ...primaryAssignment, ephemeral: true })
-        } else if (employee?.location) {
-            MapController.panTo([employee.location.latitude, employee.location.longitude])
+        if (focusLocation) {
+            centerEmployeeLocation(employee)
+        } else {
+            const primaryAssignment = employee?.assignments?.[0] ?? employee?.assignment
+            if (primaryAssignment) {
+                setTarget({ ...primaryAssignment, ephemeral: true })
+            } else if (coordinates) {
+                MapController.panTo(coordinates)
+            }
         }
         if (changed && !elements.journeyDialog.classList.contains('hidden')) {
             elements.journeyDialogEmployee.textContent = employee?.name ?? 'Pilih karyawan untuk melihat riwayat.'
@@ -1067,17 +1140,17 @@ if (config && root) {
             renderEmployees()
             if (currentJourney.date === localDateString()) {
                 const employee = getSelectedEmployee()
-                const realtimePoint = employee?.status === 'live'
+                const recentPoint = employee?.status === 'recent'
                     ? { ...employee.location, recordedAt: employee.location.updatedAt }
                     : null
-                MapController.setCurrentJourneyLocation(realtimePoint)
+                MapController.setCurrentJourneyLocation(recentPoint)
                 if (employee && currentJourney.points.length) {
                     const lastPoint = currentJourney.points.at(-1)
                     const lastLocation = savedPlaceForPoint(lastPoint)?.name
                         ?? `${lastPoint.latitude.toFixed(5)}, ${lastPoint.longitude.toFixed(5)}`
-                    const latestStatus = realtimePoint
-                        ? (realtimePoint.isSimulated ? 'Lokasi simulasi aktif' : 'Karyawan sedang berbagi lokasi')
-                        : `Terakhir tercatat ${formatTime(lastPoint.recordedAt)} · Tidak live`
+                    const latestStatus = recentPoint
+                        ? 'Pembaruan GPS diterima dalam 5 menit terakhir'
+                        : `Terakhir tercatat ${formatTime(lastPoint.recordedAt)} · pembaruan lebih dari 5 menit`
                     elements.journeyLastStatus.innerHTML = `<span class="font-medium text-gray-700">Status lokasi terakhir:</span> ${escapeHtml(latestStatus)} <span class="block mt-1 text-gray-500">${escapeHtml(lastLocation)}</span>`
                 }
             }
@@ -1274,7 +1347,15 @@ if (config && root) {
         }
     }
 
-    MapController.initialize('tracking-map', { center: [-7.4243, 109.2302], zoom: 14 })
+    const focusRequestedEmployee = config.isManager && config.selectedEmployeeId != null
+    const initialLocation = focusRequestedEmployee
+        ? getSelectedEmployee()?.location
+        : employees.find((employee) => getLocationCoordinates(employee.location))?.location ?? places[0]
+    const initialCoordinates = getLocationCoordinates(initialLocation)
+    const mapOptions = initialCoordinates
+        ? { center: initialCoordinates, zoom: 14 }
+        : {}
+    MapController.initialize('tracking-map', mapOptions)
     MapController.instance.invalidateSize()
     MapController.onMarkerSelect((id) => selectEmployee(id))
     MapController.onDestinationSelect(({ destination, employee }) => {
@@ -1327,6 +1408,10 @@ if (config && root) {
     })
 
     elements.employeeDetail.addEventListener('click', (event) => {
+        if (event.target.closest('#center-employee-location')) {
+            centerEmployeeLocation(getSelectedEmployee())
+            return
+        }
         if (!event.target.closest('#show-history')) return
         const employee = getSelectedEmployee()
         if (!employee) return
@@ -1583,17 +1668,23 @@ if (config && root) {
     })
     document.addEventListener('fullscreenchange', updateFullscreenState)
 
+    const stopLocationSharing = (statusMessage) => {
+        if (trackingWatchId !== null) navigator.geolocation.clearWatch(trackingWatchId)
+        trackingWatchId = null
+        trackingEnabled = false
+        lastPositionSentAt = 0
+        const button = document.getElementById('toggle-tracking')
+        button.textContent = 'Mulai berbagi lokasi'
+        button.classList.remove('bg-red-600')
+        button.classList.add('bg-blue-600')
+        document.getElementById('tracking-consent').textContent = statusMessage
+    }
+
     document.getElementById('toggle-tracking')?.addEventListener('click', async (event) => {
         const button = event.currentTarget
         const message = document.getElementById('tracking-consent')
         if (trackingEnabled) {
-            navigator.geolocation.clearWatch(trackingWatchId)
-            trackingWatchId = null
-            trackingEnabled = false
-            button.textContent = 'Mulai berbagi lokasi'
-            button.classList.remove('bg-red-600')
-            button.classList.add('bg-blue-600')
-            message.textContent = 'Berbagi lokasi dihentikan di perangkat ini.'
+            stopLocationSharing('Berbagi lokasi dihentikan di perangkat ini.')
             return
         }
 
@@ -1625,131 +1716,28 @@ if (config && root) {
                     message.textContent = `Lokasi belum terkirim: ${error.message}`
                 }
             }, (error) => {
-                message.textContent = `GPS tidak tersedia: ${error.message}`
-                if (trackingEnabled) button.click()
+                stopLocationSharing(`GPS tidak tersedia: ${error.message}`)
             })
         } catch (error) {
-            message.textContent = `Izin lokasi gagal: ${error.message}`
-        } finally {
-            button.disabled = false
-        }
-    })
-
-    const makeSimulationPath = (employee) => {
-        const origin = employee.location
-            ? [employee.location.latitude, employee.location.longitude]
-            : [-7.4243, 109.2302]
-        const destination = employee.assignment
-            ? [employee.assignment.latitude, employee.assignment.longitude]
-            : [origin[0] + 0.005, origin[1] + 0.004]
-        const steps = 20
-
-        return Array.from({ length: steps }, (_, index) => {
-            const progress = index / (steps - 1)
-            const curve = Math.sin(progress * Math.PI) * 0.0015
-            return [
-                origin[0] + (destination[0] - origin[0]) * progress + curve,
-                origin[1] + (destination[1] - origin[1]) * progress - curve,
-            ]
-        })
-    }
-
-    document.getElementById('toggle-simulation')?.addEventListener('click', async (event) => {
-        const button = event.currentTarget
-        const status = document.getElementById('simulation-status')
-        if (simulationTimer) {
-            clearInterval(simulationTimer)
-            simulationTimer = null
-            button.textContent = 'Mulai simulasi'
-            button.classList.replace('bg-red-600', 'bg-gray-900')
-            status.textContent = 'Simulasi dihentikan. Titik uji tetap terlihat di riwayat.'
-            return
-        }
-
-        const id = elements.simulationEmployee.value
-        const employee = employees.find((item) => String(item.id) === String(id))
-        if (!employee) {
-            status.textContent = 'Pilih karyawan untuk memulai simulasi.'
-            return
-        }
-
-        selectEmployee(employee.id)
-        simulationPath = makeSimulationPath(employee)
-        simulationIndex = 0
-        button.textContent = 'Hentikan simulasi'
-        button.classList.replace('bg-gray-900', 'bg-red-600')
-        status.textContent = `Mensimulasikan pergerakan ${employee.name} · setiap 3 detik`
-        const sendSimulationPoint = async () => {
-            if (simulationResetting) return
-            const [latitude, longitude] = simulationPath[simulationIndex % simulationPath.length]
-            simulationIndex += 1
-            MapController.setVehicle([latitude, longitude], { isSimulated: true })
-            try {
-                await request(`${config.routes.simulationPrefix}${employee.id}`, {
-                    method: 'POST',
-                    body: JSON.stringify({ latitude, longitude }),
-                })
-                await refreshTracking()
-            } catch (error) {
-                status.textContent = `Simulasi gagal: ${error.message}`
-                clearInterval(simulationTimer)
-                simulationTimer = null
-                button.textContent = 'Mulai simulasi'
-                button.classList.replace('bg-red-600', 'bg-gray-900')
+            if (trackingEnabled) {
+                stopLocationSharing(`GPS tidak tersedia: ${error.message}`)
+            } else {
+                message.textContent = `Izin lokasi gagal: ${error.message}`
             }
-        }
-        const queueSimulationPoint = () => {
-            if (simulationResetting || simulationSendPromise) return simulationSendPromise
-            simulationSendPromise = sendSimulationPoint().finally(() => {
-                simulationSendPromise = null
-            })
-            return simulationSendPromise
-        }
-        await queueSimulationPoint()
-        if (!simulationResetting) simulationTimer = setInterval(queueSimulationPoint, 3000)
-    })
-
-    document.getElementById('reset-simulation')?.addEventListener('click', async (event) => {
-        const button = event.currentTarget
-        const status = document.getElementById('simulation-status')
-        if (!window.confirm('Hapus seluruh riwayat dan titik GPS simulasi? Data GPS asli, karyawan, akun, dan tujuan tidak akan dihapus.')) return
-        button.disabled = true
-        simulationResetting = true
-        if (simulationTimer) {
-            clearInterval(simulationTimer)
-            simulationTimer = null
-        }
-        const toggle = document.getElementById('toggle-simulation')
-        toggle.disabled = true
-        try {
-            if (simulationSendPromise) await simulationSendPromise
-            const result = await request(config.routes.simulationReset, { method: 'DELETE' })
-            status.textContent = `${result.deleted} titik GPS simulasi dihapus. Data asli dan data master tetap aman.`
-            await refreshTracking()
-            if (!elements.journeyDialog.classList.contains('hidden')) await loadHistory(true)
-        } catch (error) {
-            status.textContent = `Reset simulasi gagal: ${error.message}`
         } finally {
-            toggle.textContent = 'Mulai simulasi'
-            toggle.classList.replace('bg-red-600', 'bg-gray-900')
             button.disabled = false
-            toggle.disabled = false
-            simulationPath = []
-            simulationIndex = 0
-            simulationResetting = false
         }
     })
 
     renderPlaces()
     renderEmployees()
-    if (selectedEmployeeId) selectEmployee(selectedEmployeeId)
+    if (selectedEmployeeId) selectEmployee(selectedEmployeeId, focusRequestedEmployee)
     else if (employees.length === 1 && !config.isManager) selectEmployee(employees[0].id)
     MapController.setAnnotations(places)
     refreshTracking()
     window.setInterval(() => refreshTracking(), 10000)
     window.addEventListener('beforeunload', () => {
         if (trackingWatchId !== null) navigator.geolocation.clearWatch(trackingWatchId)
-        if (simulationTimer) clearInterval(simulationTimer)
         MapController.destroy()
     })
 }

@@ -1,32 +1,32 @@
 # Tracking Lokasi
 
-Halaman **Tracking Lokasi** tersedia untuk akun yang sudah masuk. Admin, HRD, direktur, dan supervisor dapat melihat karyawan yang berada dalam cakupan akses mereka; karyawan hanya dapat melihat lokasinya sendiri.
+Halaman **Tracking Lokasi** tersedia untuk akun yang sudah masuk. Admin, HRD, direktur, dan supervisor dapat melihat karyawan dalam cakupan akses mereka; karyawan hanya dapat membagikan dan melihat lokasinya sendiri.
 
-## Berbagi lokasi live
+## Berbagi dan menerima lokasi
 
-Karyawan membuka halaman Tracking Lokasi, lalu memilih **Mulai berbagi lokasi** dan mengizinkan akses GPS pada browser. Lokasi dikirim berkala selama halaman tetap terbuka. Berbagi dapat dihentikan kapan saja dari tombol yang sama. Admin menerima pembaruan melalui polling berkala; status ditampilkan online bila pembaruan terakhir berumur kurang dari lima menit.
+Karyawan harus membuka halaman Tracking Lokasi, menekan **Mulai berbagi lokasi**, dan mengizinkan Geolocation API pada browser. Browser mengirim posisi perangkat paling sering sekali setiap 10 detik selama halaman terbuka. Posisi disimpan pada `tbl_tracking_lokasi` dengan waktu penerimaan server; identitas karyawan berasal dari akun yang masuk, bukan dari parameter permintaan.
 
-## Tujuan dan lokasi kustom
+Browser harus mendukung geolokasi dan halaman harus berjalan pada HTTPS (atau localhost). Jika izin ditolak, GPS tidak tersedia, browser menutup/menangguhkan halaman, atau jaringan/server gagal, pembaruan tidak diterima. Lokasi tidak berjalan di latar belakang setelah halaman ditutup. Peta mengambil data tersimpan setiap 10 detik. Label **Data baru** berarti cap waktu pembaruan kurang dari lima menit; ini bukan bukti bahwa sesi berbagi masih aktif dan bukan jaminan pelacakan real-time.
 
-Admin dapat mencari alamat atau memilih titik pada peta; koordinat tujuan diambil otomatis dari titik tersebut, tanpa mengisi latitude/longitude secara manual. Admin dapat menyimpan nama lokasi kustom dan menetapkan beberapa tujuan untuk satu karyawan. Setiap tujuan dapat dikelola terpisah dengan nama, koordinat otomatis, ikon, dan catatan opsional. Menekan marker tujuan menampilkan nama, karyawan yang ditugaskan, dan catatan, dengan aksi edit/hapus. Edit koordinat dilakukan dengan memilih titik baru di peta. Ikon dan nama tujuan ditampilkan pada peta dan timeline riwayat. Tujuan dianggap dikunjungi pada tanggal yang dipilih jika titik GPS berada dalam radius geofence 100 m; waktu kunjungan mengikuti titik sampel pertama yang memenuhi radius, dan sumber simulasi tetap ditandai.
+Koordinat dikirim oleh browser dan disimpan oleh server setelah validasi rentang serta autentikasi/otorisasi. Server tidak dapat membuktikan bahwa koordinat klien tidak dimanipulasi; kebutuhan anti-spoofing memerlukan aplikasi/perangkat tepercaya atau kontrol tambahan di luar integrasi web ini.
 
-Lokasi kustom yang sudah disimpan dapat dipilih dari dropdown dan difilter dengan mengetik nama atau keterangannya. Pencarian alamat menampilkan saran otomatis setelah pengguna mengetik tanpa perlu menekan tombol Cari. Peta menyediakan tombol untuk kembali ke lokasi perangkat (dengan izin GPS) dan mode layar penuh. Refresh data maupun pemilihan titik tidak mengubah tingkat zoom; kontrol zoom manual tetap tersedia dan pencocokan batas peta dilakukan hanya saat pengguna menekan **Lihat semua**.
+## Tujuan, lokasi kustom, dan riwayat
 
-## Detail aktivitas dan riwayat harian
+Admin dapat mencari alamat atau memilih titik pada peta, menyimpan lokasi kustom, serta menetapkan beberapa tujuan untuk satu karyawan. Tujuan dapat dikelola terpisah dengan nama, koordinat, ikon, dan catatan. Tujuan dianggap dikunjungi pada tanggal yang dipilih jika sampel GPS berada dalam radius geofence 100 m; waktu kunjungan mengikuti sampel pertama yang memenuhi radius.
 
-Admin memilih karyawan lalu menekan **Lihat Detail** untuk membuka popup riwayat GPS. Tanggal, bulan, dan tahun dapat dipilih terpisah, atau gunakan pintasan **Hari ini**. Peta menampilkan polyline dari titik tersimpan dengan penanda awal (hijau), lokasi kunjungan (kuning), titik terakhir pada riwayat (merah), serta lokasi live terbaru (ungu) yang terpisah dari jejak historis. Timeline atau penanda peta dapat dipilih untuk melihat koordinat, waktu sampel, dan detail kunjungan.
+Admin memilih karyawan lalu **Lihat Detail** untuk membuka riwayat harian. Riwayat dibatasi 5.000 titik per hari dan UI menyatakan bila hasil terpotong. Peta menampilkan titik tersimpan dan lokasi terbaru yang diterima secara terpisah. Jarak merupakan jumlah garis lurus antarsampel; durasi adalah selisih cap waktu sampel pertama dan terakhir. Kunjungan diperkirakan dari sampel berurutan dalam radius 100 m selama minimal 5 menit. Waktu tiba/pergi adalah cap waktu sampel, bukan waktu presisi memasuki/meninggalkan bangunan. Nama tempat dicocokkan dengan lokasi kustom dalam radius 200 m.
 
-Jarak merupakan jumlah garis lurus antar-sampel GPS yang tersimpan; durasi aktivitas adalah selisih cap waktu titik pertama dan terakhir. Kunjungan diperkirakan dari titik berurutan yang berada dalam radius 100 m dan membentang minimal 5 menit. Waktu tiba/pergi adalah waktu sampel pertama/terakhir pada kelompok tersebut, bukan waktu presisi memasuki/meninggalkan bangunan. Nama tempat hanya dicocokkan dengan lokasi kustom tersimpan dalam radius 200 m; titik lain ditampilkan sebagai koordinat. Riwayat yang diminta dibatasi 5.000 titik per hari dan UI menyatakan bila hasil terpotong. Data simulasi tetap berlabel simulasi. Hari tanpa titik GPS menampilkan empty state.
+## Layanan peta eksternal
 
-## Simulasi
+Default aplikasi menggunakan tile OpenStreetMap, Nominatim untuk pencarian/reverse geocoding, dan OSRM untuk perutean. Endpoint dapat diganti melalui konfigurasi environment:
 
-Panel **Simulasi lokasi** hanya tersedia untuk admin/atasan. Pilih karyawan lalu mulai simulasi untuk mengirim titik uji berkala. Data simulasi diberi label khusus di peta, aktivitas, detail, dan riwayat; simulasi tidak meminta atau menggunakan GPS perangkat karyawan. **Reset Simulasi** meminta konfirmasi lalu menghapus hanya titik GPS dengan penanda `is_simulated`; titik GPS asli, tujuan, lokasi kustom, akun, dan data master tidak dihapus.
+- `LOCATION_MAP_TILE_URL` dan `LOCATION_MAP_ATTRIBUTION`
+- `LOCATION_GEOCODING_URL`
+- `LOCATION_ROUTING_URL`
+- `LOCATION_SERVICE_USER_AGENT` — identitas aplikasi dan URL kontak untuk layanan geocoding
 
-## Sumber peta
+Permintaan reverse geocoding mengirim koordinat yang dipilih dan permintaan routing mengirim titik asal/tujuan ke layanan yang dikonfigurasi. Tinjau kebijakan privasi, atribusi, batas penggunaan, ketersediaan, dan ketentuan penyedia sebelum produksi. Endpoint publik bawaan tidak menyediakan SLA dan tidak cocok dianggap sebagai layanan produksi terjamin untuk volume/tingkat privasi organisasi.
 
-- Peta dasar: OpenStreetMap, dengan atribusi pada peta.
-- Pencarian dan alamat koordinat: Nominatim OpenStreetMap.
-- Rute jalan: OSRM public routing service.
-- Posisi perangkat: Geolocation API browser.
+## Penghapusan data simulasi lama
 
-Layanan peta publik tidak memerlukan API key. Penggunaan pencarian, rute, dan tile tetap mengikuti kebijakan penggunaan serta ketersediaan layanan publik masing-masing.
+Migration `2026_11_28_144017_remove_simulated_location_tracking_data` menghapus hanya baris lama yang ditandai sebagai data simulasi, lalu menghapus kolom penandanya. Riwayat GPS lain, tujuan, lokasi kustom, dan data karyawan tetap dipertahankan. Penghapusan baris simulasi tidak dapat dipulihkan dengan rollback migration.

@@ -7,6 +7,7 @@ use App\Models\LocationPlace;
 use App\Models\LocationTracking;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Schema;
 use Tests\Concerns\CreatesAttendanceData;
 use Tests\TestCase;
 
@@ -29,8 +30,38 @@ class LocationTrackingTest extends TestCase
             ->assertSee('recenter-map')
             ->assertSee('fullscreen-map')
             ->assertSee('employee-search')
+            ->assertSee('pembaruan lokasi GPS')
             ->assertSee('Dina Karyawan')
             ->assertDontSee('Rudi Karyawan');
+    }
+
+    public function test_tracking_page_preselects_only_a_requested_visible_employee(): void
+    {
+        $supervisor = $this->makeEmployee('supervisor');
+        $subordinate = $this->makeEmployee('karyawan', ['id_atasan' => $supervisor->id_karyawan]);
+        $stranger = $this->makeEmployee('karyawan');
+
+        $this->actingAs($supervisor->user)
+            ->get(route('tracking.index', ['employee' => $subordinate->id_karyawan]))
+            ->assertOk()
+            ->assertViewHas('selectedEmployeeId', $subordinate->id_karyawan);
+
+        $this->actingAs($supervisor->user)
+            ->get(route('tracking.index', ['employee' => $stranger->id_karyawan]))
+            ->assertOk()
+            ->assertViewHas('selectedEmployeeId', null);
+    }
+
+    public function test_employee_detail_links_to_their_tracking_location(): void
+    {
+        $hrd = $this->makeEmployee('hrd');
+        $employee = $this->makeEmployee('karyawan');
+
+        $this->actingAs($hrd->user)
+            ->get(route('employees.show', $employee))
+            ->assertOk()
+            ->assertSee('Lihat Lokasi')
+            ->assertSee(route('tracking.index', ['employee' => $employee->id_karyawan]), false);
     }
 
     public function test_employee_can_share_their_own_location_and_admin_can_read_visible_locations(): void
@@ -38,26 +69,26 @@ class LocationTrackingTest extends TestCase
         $hrd = $this->makeEmployee('hrd');
         $employee = $this->makeEmployee('karyawan', ['nama_lengkap' => 'Nia Lapangan']);
 
-        $this->actingAs($employee->user)
+        $response = $this->actingAs($employee->user)
             ->postJson(route('tracking.position'), [
                 'latitude' => -7.4243,
                 'longitude' => 109.2302,
                 'accuracy' => 18,
             ])
             ->assertCreated()
-            ->assertJsonPath('point.isSimulated', false);
+            ->assertJsonPath('point.latitude', -7.4243);
+        $this->assertArrayNotHasKey('isSimulated', $response->json('point'));
 
         $this->assertDatabaseHas('tbl_tracking_lokasi', [
             'id_karyawan' => $employee->id_karyawan,
             'latitude' => -7.4243,
             'longitude' => 109.2302,
-            'is_simulated' => false,
         ]);
 
         $this->actingAs($hrd->user)
             ->getJson(route('tracking.data'))
             ->assertOk()
-            ->assertJsonFragment(['name' => 'Nia Lapangan']);
+            ->assertJsonFragment(['name' => 'Nia Lapangan', 'status' => 'recent']);
     }
 
     public function test_employees_cannot_write_other_employees_locations_or_manage_destinations(): void
@@ -82,7 +113,7 @@ class LocationTrackingTest extends TestCase
         $this->assertSame(0, LocationAssignment::count());
     }
 
-    public function test_manager_can_save_a_custom_place_assign_a_destination_and_simulate_a_location(): void
+    public function test_manager_can_save_a_custom_place_and_assign_a_destination(): void
     {
         $hrd = $this->makeEmployee('hrd');
         $employee = $this->makeEmployee('karyawan', ['nama_lengkap' => 'Budi Lapangan']);
@@ -103,8 +134,7 @@ class LocationTrackingTest extends TestCase
             ->assertDontSee('for="destination-longitude"', false)
             ->assertSee('saved-place-search')
             ->assertSee('search-results')
-            ->assertSee('Simulasi lokasi')
-            ->assertSee('Reset Simulasi');
+            ->assertDontSee('Simulasi lokasi');
 
         $placeResponse = $this->actingAs($hrd->user)
             ->postJson(route('tracking.places.store'), [
@@ -136,20 +166,14 @@ class LocationTrackingTest extends TestCase
         $employeePayload = collect($trackingData)->firstWhere('id', $employee->id_karyawan);
         $this->assertCount(1, $employeePayload['assignments']);
 
-        $this->postJson(route('tracking.simulate', $employee), [
-            'latitude' => -7.424,
-            'longitude' => 109.232,
-        ])->assertCreated()->assertJsonPath('point.isSimulated', true);
-
         $this->assertDatabaseHas('tbl_penugasan_lokasi_tujuan', [
             'id_karyawan' => $employee->id_karyawan,
             'nama_lokasi' => 'Gudang Selatan',
             'ikon' => 'warehouse',
             'keterangan' => 'Pintu utama',
         ]);
-        $this->assertDatabaseHas('tbl_tracking_lokasi', [
+        $this->assertDatabaseMissing('tbl_tracking_lokasi', [
             'id_karyawan' => $employee->id_karyawan,
-            'is_simulated' => true,
         ]);
     }
 
@@ -180,19 +204,22 @@ class LocationTrackingTest extends TestCase
                 'latitude' => $latitude,
                 'longitude' => $longitude,
                 'keterangan' => null,
-                'is_simulated' => false,
             ]);
         }
 
-        $this->actingAs($hrd->user)
+        $response = $this->actingAs($hrd->user)
             ->getJson(route('tracking.history', ['employee' => $employee, 'date' => '2026-11-05']))
             ->assertOk()
             ->assertJsonPath('date', '2026-11-05')
             ->assertJsonPath('total', 2)
             ->assertJsonPath('points.0.time', '08:10:00')
+            ->assertJsonPath('points.0.latitude', -7.4243)
+            ->assertJsonPath('points.0.longitude', 109.2302)
             ->assertJsonPath('points.1.time', '09:15:00')
-            ->assertJsonPath('points.0.isSimulated', false)
+            ->assertJsonPath('points.1.latitude', -7.4245)
+            ->assertJsonPath('points.1.longitude', 109.2305)
             ->assertJsonPath('truncated', false);
+        $this->assertArrayNotHasKey('isSimulated', $response->json('points.0'));
 
         $this->actingAs($hrd->user)
             ->getJson(route('tracking.history', ['employee' => $employee, 'date' => '2026-02-31']))
@@ -241,8 +268,7 @@ class LocationTrackingTest extends TestCase
             'waktu' => '08:30:00',
             'latitude' => -7.42431,
             'longitude' => 109.23021,
-            'keterangan' => 'Lokasi simulasi',
-            'is_simulated' => true,
+            'keterangan' => 'Akurasi GPS ±10 m',
         ]);
 
         $this->getJson(route('tracking.history', ['employee' => $employee, 'date' => '2026-11-05']))
@@ -254,7 +280,6 @@ class LocationTrackingTest extends TestCase
             ->assertJsonPath('assignments.0.geofenceRadiusMeters', 100)
             ->assertJsonPath('assignments.0.visited', true)
             ->assertJsonPath('assignments.0.visitedAt', '2026-11-05T08:30:00+07:00')
-            ->assertJsonPath('assignments.0.visitIsSimulated', true)
             ->assertJsonPath('assignments.1.visited', false);
 
         $this->deleteJson(route('tracking.assignment.delete', $second['id']))
@@ -264,62 +289,34 @@ class LocationTrackingTest extends TestCase
         $this->assertDatabaseHas('tbl_penugasan_lokasi_tujuan', ['id_tujuan' => $first['id']]);
     }
 
-    public function test_simulation_reset_only_deletes_simulated_tracking_points(): void
+    public function test_tracking_storage_and_routes_have_no_simulation_support(): void
     {
-        $hrd = $this->makeEmployee('hrd');
-        $employee = $this->makeEmployee('karyawan');
-        $destination = LocationAssignment::create([
-            'id_karyawan' => $employee->id_karyawan,
-            'nama_lokasi' => 'Kantor',
-            'ikon' => 'office',
-            'latitude' => -7.4243,
-            'longitude' => 109.2302,
-            'id_pemberi_tugas' => $hrd->id_pengguna,
-        ]);
+        $manager = $this->makeEmployee('hrd');
 
-        $realPoint = LocationTracking::create([
-            'id_karyawan' => $employee->id_karyawan,
-            'tanggal' => '2026-11-05',
-            'waktu' => '08:00:00',
-            'latitude' => -7.4243,
-            'longitude' => 109.2302,
-            'is_simulated' => false,
-        ]);
-        $simulatedPoint = LocationTracking::create([
-            'id_karyawan' => $employee->id_karyawan,
-            'tanggal' => '2026-11-05',
-            'waktu' => '08:05:00',
-            'latitude' => -7.4250,
-            'longitude' => 109.2310,
-            'is_simulated' => true,
-        ]);
+        $this->assertFalse(Schema::hasColumn('tbl_tracking_lokasi', 'is_simulated'));
 
-        $this->actingAs($hrd->user)
-            ->deleteJson(route('tracking.simulation.reset'))
-            ->assertOk()
-            ->assertJsonPath('deleted', 1);
-
-        $this->assertDatabaseHas('tbl_tracking_lokasi', ['id_tracking' => $realPoint->id_tracking, 'is_simulated' => false]);
-        $this->assertDatabaseMissing('tbl_tracking_lokasi', ['id_tracking' => $simulatedPoint->id_tracking]);
-        $this->assertDatabaseHas('tbl_penugasan_lokasi_tujuan', ['id_tujuan' => $destination->id_tujuan]);
-        $this->assertDatabaseHas('tbl_pengguna', ['id_pengguna' => $hrd->id_pengguna]);
-
-        $this->actingAs($employee->user)
-            ->deleteJson(route('tracking.simulation.reset'))
-            ->assertForbidden();
+        $this->actingAs($manager->user)
+            ->postJson('/tracking-lokasi/simulation/1')
+            ->assertNotFound();
+        $this->deleteJson('/tracking-lokasi/simulation')
+            ->assertNotFound();
     }
 
     public function test_open_source_geocoding_and_routing_apis_are_used(): void
     {
         $hrd = $this->makeEmployee('hrd');
+        config([
+            'services.location.geocoding_url' => 'https://geo.example.test',
+            'services.location.routing_url' => 'https://routing.example.test',
+        ]);
         Http::fake([
-            'https://nominatim.openstreetmap.org/search*' => Http::response([
+            'https://geo.example.test/search*' => Http::response([
                 ['name' => 'Alun-alun', 'lat' => '-7.4', 'lon' => '109.2', 'display_name' => 'Alun-alun, Purwokerto'],
             ]),
-            'https://nominatim.openstreetmap.org/reverse*' => Http::response([
+            'https://geo.example.test/reverse*' => Http::response([
                 'name' => 'Purwokerto', 'display_name' => 'Purwokerto, Indonesia',
             ]),
-            'https://router.project-osrm.org/route/v1/driving/*' => Http::response([
+            'https://routing.example.test/route/v1/driving/*' => Http::response([
                 'routes' => [[
                     'distance' => 1000,
                     'duration' => 300,

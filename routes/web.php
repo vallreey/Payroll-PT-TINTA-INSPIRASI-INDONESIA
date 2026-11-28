@@ -1,10 +1,9 @@
 <?php
 
-use Illuminate\Support\Facades\Route;
-use App\Http\Controllers\Auth\AuthenticatedSessionController;
-use App\Http\Controllers\Auth\RegisteredEmployeeController;
 use App\Http\Controllers\AttendanceController;
 use App\Http\Controllers\AttendanceRecordController;
+use App\Http\Controllers\Auth\AuthenticatedSessionController;
+use App\Http\Controllers\Auth\RegisteredEmployeeController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\EmployeeController;
 use App\Http\Controllers\LeaveController;
@@ -12,6 +11,7 @@ use App\Http\Controllers\LocationTrackingController;
 use App\Http\Controllers\PayrollController;
 use App\Http\Controllers\UserController;
 use App\Http\Middleware\EnsureAccountIsActive;
+use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
     return redirect()->route('login');
@@ -91,11 +91,6 @@ Route::middleware(['auth', EnsureAccountIsActive::class])->group(function () {
         ->middleware('throttle:10,1')->name('tracking.reverse');
     Route::get('/tracking-lokasi/route', [LocationTrackingController::class, 'route'])
         ->middleware('throttle:10,1')->name('tracking.route');
-    Route::post('/tracking-lokasi/simulation/{employee}', [LocationTrackingController::class, 'simulate'])
-        ->whereNumber('employee')->middleware('throttle:30,1')->name('tracking.simulate');
-    Route::delete('/tracking-lokasi/simulation', [LocationTrackingController::class, 'resetSimulation'])
-        ->name('tracking.simulation.reset');
-
     // ---------- Manajemen Pengguna (khusus Super Admin; hak akses: UserPolicy) ----------
     Route::get('/users', [UserController::class, 'index'])->name('users.index');
     Route::get('/users/create', [UserController::class, 'create'])->name('users.create');
@@ -129,5 +124,3 @@ Route::middleware(['auth', EnsureAccountIsActive::class])->group(function () {
     Route::patch('/payroll/{payroll}/tolak', [PayrollController::class, 'reject'])->name('payroll.reject');
     Route::patch('/payroll/{payroll}/bayar', [PayrollController::class, 'pay'])->name('payroll.pay');
 });
-
-

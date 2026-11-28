@@ -28,9 +28,7 @@ class EmployeeController extends Controller
     // Nilai filter Status: tiga jenis kepegawaian + karyawan nonaktif
     private const STATUS_FILTERS = ['tetap', 'kontrak', 'percobaan', 'nonaktif'];
 
-    public function __construct(private EmployeeService $employees)
-    {
-    }
+    public function __construct(private EmployeeService $employees) {}
 
     // Daftar karyawan dengan kartu ringkasan Status dan Gender
     public function index(Request $request): View
@@ -78,6 +76,11 @@ class EmployeeController extends Controller
             'employee' => $employee,
             'canUpdate' => $request->user()->can('update', $employee),
             'canToggle' => $request->user()->can('toggleStatus', $employee),
+            'canTrackLocation' => Employee::query()
+                ->visibleTo($request->user())
+                ->where('status', 'aktif')
+                ->whereKey($employee->getKey())
+                ->exists(),
             'sensitive' => $request->user()->can('viewSensitive', Employee::class),
         ]);
     }
