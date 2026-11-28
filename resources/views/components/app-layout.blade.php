@@ -1,7 +1,9 @@
 @props(['title' => 'Dashboard'])
 @php
     $user = auth()->user();
-    $userPhoto = $user->employee?->photo_url;
+    $userPhoto = $user->foto_profil
+        ? asset('storage/'.ltrim($user->foto_profil, '/'))
+        : $user->employee?->photo_url;
 
     $roleLabels = [
         'super_admin' => 'Super Admin',
@@ -22,7 +24,6 @@
         ['label' => 'Penggajian',         'icon' => 'payroll',    'route' => 'payroll.index',    'roles' => null],
         ['label' => 'Izin & Cuti',        'icon' => 'leave',      'route' => 'leaves.index',     'roles' => null],
         ['label' => 'Tracking Lokasi',    'icon' => 'tracking',   'route' => 'tracking.index',   'roles' => null],
-        ['label' => 'Laporan',            'icon' => 'reports',    'route' => 'reports.index',    'roles' => $managers],
         ['label' => 'Manajemen Pengguna', 'icon' => 'users',      'route' => 'users.index',      'roles' => ['super_admin']],
     ];
 
@@ -64,7 +65,10 @@
             @foreach ($menu as $item)
                 @php
                     $ready  = $hasRoute($item['route']);
-                    $active = $ready && request()->routeIs($item['route']);
+                    $active = $ready && (
+                        request()->routeIs($item['route']) ||
+                        ($item['route'] === 'settings.index' && request()->routeIs('settings.*'))
+                    );
                 @endphp
 
                 @if ($ready)
@@ -198,6 +202,83 @@
                         <div class="px-3 py-2">
                             <p class="truncate text-sm font-medium text-gray-900">{{ $user->nama_tampil }}</p>
                             <p class="text-xs text-gray-500">{{ $roleLabels[$user->role] ?? $user->role }}</p>
+                        </div>
+                        <a href="{{ route('profile.edit') }}"
+                            class="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm text-gray-700 hover:bg-gray-50">
+                            <x-icon name="users" size="size-4" />
+                            Profil Saya
+                        </a>
+                        <a href="{{ route('settings.security') }}"
+                            class="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm text-gray-700 hover:bg-gray-50">
+                            <x-icon name="settings" size="size-4" />
+                            Keamanan Akun
+                        </a>
+                        <div class="accessibility-wrapper">
+                            <div class="accessibility-trigger">
+                                <x-icon name="eye" size="size-4" />
+                                <span>Aksesibilitas</span>
+                                <x-icon name="chevron-right" size="size-4" class="accessibility-arrow" />
+                            </div>
+
+                            <div class="accessibility-dropdown">
+                                <div class="accessibility-category">
+                                    <div class="accessibility-category-trigger">
+                                        <x-icon name="eye" size="size-4" />
+                                        <span>Buta Warna</span>
+                                        <x-icon name="chevron-right" size="size-4" class="accessibility-arrow" />
+                                    </div>
+                                    <div class="accessibility-submenu">
+                                        <button type="button" class="accessibility-option">Protanopia</button>
+                                        <button type="button" class="accessibility-option">Deuteranopia</button>
+                                        <button type="button" class="accessibility-option">Tritanopia</button>
+                                        <button type="button" class="accessibility-option">Normal / Reset</button>
+                                    </div>
+                                </div>
+
+                                <div class="accessibility-category">
+                                    <div class="accessibility-category-trigger">
+                                        <x-icon name="eye" size="size-4" />
+                                        <span>Tunanetra</span>
+                                        <x-icon name="chevron-right" size="size-4" class="accessibility-arrow" />
+                                    </div>
+                                    <div class="accessibility-submenu">
+                                        <button type="button" class="accessibility-option">Kontras Tinggi</button>
+                                        <button type="button" class="accessibility-option">Perbesar Tampilan</button>
+                                        <button type="button" class="accessibility-option">Bantuan Pembaca Layar</button>
+                                    </div>
+                                </div>
+
+                                <div class="accessibility-category">
+                                    <div class="accessibility-category-trigger">
+                                        <x-icon name="settings" size="size-4" />
+                                        <span>Kesulitan Membaca</span>
+                                        <x-icon name="chevron-right" size="size-4" class="accessibility-arrow" />
+                                    </div>
+                                    <div class="accessibility-submenu">
+                                        <button type="button" class="accessibility-option">Font Mudah Dibaca</button>
+                                        <button type="button" class="accessibility-option">Jarak Antar Teks</button>
+                                        <button type="button" class="accessibility-option">Garis Bawah Tautan</button>
+                                    </div>
+                                </div>
+
+                                <div class="accessibility-category">
+                                    <div class="accessibility-category-trigger">
+                                        <x-icon name="users" size="size-4" />
+                                        <span>Keterbatasan Motorik</span>
+                                        <x-icon name="chevron-right" size="size-4" class="accessibility-arrow" />
+                                    </div>
+                                    <div class="accessibility-submenu">
+                                        <button type="button" class="accessibility-option">Navigasi Keyboard</button>
+                                        <button type="button" class="accessibility-option">Kurangi Animasi</button>
+                                    </div>
+                                </div>
+
+                                <div class="accessibility-divider"></div>
+                                <button type="button" class="accessibility-reset">
+                                    <x-icon name="rotate-ccw" size="size-4" />
+                                    Reset Semua Pengaturan
+                                </button>
+                            </div>
                         </div>
                         <form method="POST" action="{{ route('logout') }}" class="border-t border-gray-100 pt-1">
                             @csrf

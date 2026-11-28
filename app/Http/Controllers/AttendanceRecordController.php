@@ -31,7 +31,7 @@ class AttendanceRecordController extends Controller
             'employee' => $employee,
             'today' => $today,
             'now' => $now,
-            'isWorkingDay' => WorkCalendar::isWorkingDay($now),
+            'isWorkingDay' => WorkCalendar::isPayableWorkingDay($now),
             'workStart' => WorkCalendar::workStart($now)->format('H.i'),
             // check-in bila belum ada baris hari ini; check-out bila sudah check-in & belum check-out
             'mode' => ! $today ? 'masuk' : ($today->jam_keluar === null && $today->status_persetujuan !== 'rejected' ? 'keluar' : 'selesai'),

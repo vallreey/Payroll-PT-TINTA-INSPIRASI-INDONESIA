@@ -1,0 +1,2325 @@
+=== SETTINGS AUDIT ===
+
+
+========== routes/web.php ==========
+<?php
+
+use App\Http\Controllers\AttendanceController;
+use App\Http\Controllers\AttendanceRecordController;
+use App\Http\Controllers\Auth\AuthenticatedSessionController;
+use App\Http\Controllers\Auth\RegisteredEmployeeController;
+use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\EmployeeController;
+use App\Http\Controllers\LeaveController;
+use App\Http\Controllers\LocationTrackingController;
+use App\Http\Controllers\PayrollController;
+use App\Http\Controllers\UserController;
+use App\Http\Middleware\EnsureAccountIsActive;
+use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\SettingsController;
+use Illuminate\Support\Facades\Route;
+
+Route::get('/', function () {
+    return redirect()->route('login');
+});
+// ---------- Guest routes (belum login) ----------
+Route::middleware('guest')->group(function () {
+    Route::get('/register', [RegisteredEmployeeController::class, 'create'])->name('register');
+    Route::post('/register', [RegisteredEmployeeController::class, 'store']);
+
+    Route::get('/login', [AuthenticatedSessionController::class, 'create'])->name('login');
+    Route::post('/login', [AuthenticatedSessionController::class, 'store'])->name('login.store');
+
+    // Placeholder sementara — belum diimplementasikan.
+    // Supaya link "Lupa Password?" di halaman login/register tidak error 404.
+    Route::get('/forgot-password', function () {
+        return redirect()->route('login')->with('status', 'Fitur reset password belum tersedia.');
+    })->name('password.request');
+
+    // Placeholder sementara untuk tombol "Register dengan Google".
+    // Nanti diganti Laravel Socialite kalau fitur ini mau benar-benar dibangun.
+    Route::get('/auth/google', function () {
+        return redirect()->route('register')->with('status', 'Login dengan Google belum tersedia.');
+    })->name('auth.google');
+});
+
+// ---------- Authenticated routes (sudah login & approved) ----------
+Route::middleware(['auth', EnsureAccountIsActive::class])->group(function () {
+    Route::post('/logout', [AuthenticatedSessionController::class, 'destroy'])->name('logout');
+
+    // Dashboard — tampilan menyesuaikan role (lihat DashboardController)
+    Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
+
+    // ---------- Absensi ----------
+    // Pemantauan & persetujuan (web). URL lama /attendance tetap hidup sebagai alamat yang sama.
+    Route::get('/attendance', [AttendanceController::class, 'index'])->name('attendance.index');
+    Route::get('/attendance/export/xlsx', [AttendanceController::class, 'exportExcel'])->name('attendance.export.xlsx');
+    Route::get('/attendance/export/print', [AttendanceController::class, 'exportPrint'])->name('attendance.export.print');
+    Route::get('/attendance/{attendance}/foto/{jenis}', [AttendanceController::class, 'photo'])
+        ->whereIn('jenis', ['masuk', 'keluar'])->name('attendance.photo');
+    Route::patch('/attendance/{attendance}/setujui', [AttendanceController::class, 'approve'])->name('attendance.approve');
+    Route::patch('/attendance/{attendance}/tolak', [AttendanceController::class, 'reject'])->name('attendance.reject');
+
+    // Pencatatan (dipakai dari ponsel): check-in / check-out dengan foto + GPS
+    Route::get('/attendance/catat', [AttendanceRecordController::class, 'create'])->name('attendance.record');
+    Route::post('/attendance/masuk', [AttendanceRecordController::class, 'checkIn'])->middleware('throttle:10,1')->name('attendance.check-in');
+    Route::post('/attendance/keluar', [AttendanceRecordController::class, 'checkOut'])->middleware('throttle:10,1')->name('attendance.check-out');
+
+    // ---------- Karyawan ----------
+    // Daftar, ekspor, tambah, detail, ubah, aktif/nonaktif, dan scan KTP (hak akses: EmployeePolicy)
+    Route::get('/employees', [EmployeeController::class, 'index'])->name('employees.index');
+    Route::get('/employees/export/xlsx', [EmployeeController::class, 'exportExcel'])->name('employees.export.xlsx');
+    Route::get('/employees/export/print', [EmployeeController::class, 'exportPrint'])->name('employees.export.print');
+    Route::get('/employees/create', [EmployeeController::class, 'create'])->name('employees.create');
+    Route::post('/employees', [EmployeeController::class, 'store'])->name('employees.store');
+    Route::get('/employees/{employee}', [EmployeeController::class, 'show'])->name('employees.show');
+    Route::get('/employees/{employee}/edit', [EmployeeController::class, 'edit'])->name('employees.edit');
+    Route::put('/employees/{employee}', [EmployeeController::class, 'update'])->name('employees.update');
+    Route::patch('/employees/{employee}/status', [EmployeeController::class, 'updateStatus'])->name('employees.status');
+    Route::get('/employees/{employee}/ktp', [EmployeeController::class, 'ktp'])->name('employees.ktp');
+
+    // ---------- Tracking lokasi ----------
+    Route::get('/tracking-lokasi', [LocationTrackingController::class, 'index'])->name('tracking.index');
+    Route::get('/tracking-lokasi/data', [LocationTrackingController::class, 'data'])->name('tracking.data');
+    Route::get('/tracking-lokasi/karyawan/{employee}/history', [LocationTrackingController::class, 'history'])
+        ->whereNumber('employee')->name('tracking.history');
+    Route::post('/tracking-lokasi/position', [LocationTrackingController::class, 'storePosition'])
+        ->middleware('throttle:12,1')->name('tracking.position');
+    Route::post('/tracking-lokasi/assignment', [LocationTrackingController::class, 'assign'])->name('tracking.assignment');
+    Route::put('/tracking-lokasi/assignment/{assignment}', [LocationTrackingController::class, 'updateAssignment'])
+        ->whereNumber('assignment')->name('tracking.assignment.update');
+    Route::delete('/tracking-lokasi/assignment/{assignment}', [LocationTrackingController::class, 'deleteAssignment'])
+        ->whereNumber('assignment')->name('tracking.assignment.delete');
+    Route::post('/tracking-lokasi/places', [LocationTrackingController::class, 'storePlace'])->name('tracking.places.store');
+    Route::get('/tracking-lokasi/search', [LocationTrackingController::class, 'search'])
+        ->middleware('throttle:60,1')->name('tracking.search');
+    Route::get('/tracking-lokasi/reverse', [LocationTrackingController::class, 'reverse'])
+        ->middleware('throttle:10,1')->name('tracking.reverse');
+    Route::get('/tracking-lokasi/route', [LocationTrackingController::class, 'route'])
+        ->middleware('throttle:10,1')->name('tracking.route');
+    // ---------- Manajemen Pengguna (khusus Super Admin; hak akses: UserPolicy) ----------
+    Route::get('/users', [UserController::class, 'index'])->name('users.index');
+    Route::get('/users/create', [UserController::class, 'create'])->name('users.create');
+    Route::post('/users', [UserController::class, 'store'])->name('users.store');
+    Route::get('/users/{user}/edit', [UserController::class, 'edit'])->name('users.edit');
+    Route::put('/users/{user}', [UserController::class, 'update'])->name('users.update');
+    Route::put('/users/{user}/password', [UserController::class, 'password'])->name('users.password');
+    Route::patch('/users/{user}/status', [UserController::class, 'status'])->name('users.status');
+    Route::patch('/users/{user}/setujui', [UserController::class, 'approve'])->name('users.approve');
+    Route::patch('/users/{user}/tolak', [UserController::class, 'reject'])->name('users.reject');
+
+    // Profil Saya
+    Route::get('/profile', [ProfileController::class, 'edit'])
+    ->name('profile.edit');
+
+    Route::put('/profile', [ProfileController::class, 'update'])
+    ->name('profile.update');
+
+    // Halaman utama Settings
+    Route::get('/settings', [SettingsController::class, 'index'])
+    ->name('settings.index');
+
+    // Informasi Perusahaan
+    Route::get('/settings/perusahaan', [SettingsController::class, 'company'])
+    ->name('settings.company');
+
+    Route::put('/settings/perusahaan', [SettingsController::class, 'updateCompany'])
+    ->name('settings.company.update');
+
+    // Pengaturan Jam Kerja
+    Route::get('/settings/jam-kerja', [SettingsController::class, 'work'])
+    ->name('settings.work');
+
+    Route::put('/settings/jam-kerja', [SettingsController::class, 'updateWork'])
+    ->name('settings.work.update');
+
+    // Pengaturan Notifikasi
+    Route::get('/settings/notifikasi', [SettingsController::class, 'notifications'])
+    ->name('settings.notifications');
+
+    Route::put('/settings/notifikasi', [SettingsController::class, 'updateNotifications'])
+    ->name('settings.notifications.update');
+
+    // Preferensi Aplikasi
+    Route::get('/settings/preferensi', [SettingsController::class, 'preferences'])
+    ->name('settings.preferences');
+
+    Route::put('/settings/preferensi', [SettingsController::class, 'updatePreferences'])
+    ->name('settings.preferences.update');
+
+    // Keamanan Akun
+    Route::get('/settings/keamanan-akun', [SettingsController::class, 'security'])
+    ->name('settings.security');
+
+    Route::put('/settings/keamanan-akun/password', [ProfileController::class, 'updatePassword'])
+    ->name('settings.security.password');
+
+    Route::get('/settings/kalender-libur', [SettingsController::class, 'holidays'])
+    ->name('settings.holidays');
+
+    Route::put('/settings/kalender-libur', [SettingsController::class, 'updateHolidays'])
+        ->name('settings.holidays.update');
+
+    // ---------- Izin & Cuti ----------
+    // Karyawan mengajukan; atasan/HRD/Direktur/Super Admin menyetujui atau menolak (LeaveService).
+    Route::get('/leaves', [LeaveController::class, 'index'])->name('leaves.index');
+    Route::get('/leaves/export/xlsx', [LeaveController::class, 'exportExcel'])->name('leaves.export.xlsx');
+    Route::get('/leaves/export/print', [LeaveController::class, 'exportPrint'])->name('leaves.export.print');
+    Route::get('/leaves/ajukan', [LeaveController::class, 'create'])->name('leaves.create');
+    Route::post('/leaves', [LeaveController::class, 'store'])->middleware('throttle:20,1')->name('leaves.store');
+    Route::get('/leaves/{leave}/dokumen', [LeaveController::class, 'document'])->name('leaves.document');
+    Route::patch('/leaves/{leave}/setujui', [LeaveController::class, 'approve'])->name('leaves.approve');
+    Route::patch('/leaves/{leave}/tolak', [LeaveController::class, 'reject'])->name('leaves.reject');
+
+    // ---------- Penggajian ----------
+    // draft (HRD/Super Admin) -> klaim karyawan -> persetujuan atasan -> ditandai dibayar (PayrollService).
+    Route::get('/payroll', [PayrollController::class, 'index'])->name('payroll.index');
+    Route::get('/payroll/riwayat', [PayrollController::class, 'history'])->name('payroll.history');
+    Route::post('/payroll/generate', [PayrollController::class, 'generate'])->middleware('throttle:10,1')->name('payroll.generate');
+    Route::get('/payroll/{payroll}', [PayrollController::class, 'show'])->name('payroll.show');
+    Route::post('/payroll/{payroll}/ambil', [PayrollController::class, 'claim'])->middleware('throttle:10,1')->name('payroll.claim');
+    Route::patch('/payroll/{payroll}/setujui', [PayrollController::class, 'approve'])->name('payroll.approve');
+    Route::patch('/payroll/{payroll}/tolak', [PayrollController::class, 'reject'])->name('payroll.reject');
+    Route::patch('/payroll/{payroll}/bayar', [PayrollController::class, 'pay'])->name('payroll.pay');
+});
+
+
+========== app/Http/Controllers/SettingsController.php ==========
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\PengaturanAplikasi;
+use Illuminate\Http\Request;
+
+class SettingsController extends Controller
+{
+    private function superAdminOnly(): void
+    {
+        abort_unless(auth()->user()->role === 'super_admin', 403);
+    }
+
+    public function index()
+    {
+        return view('settings.index');
+    }
+
+    // INFORMASI PERUSAHAAN
+    public function company()
+    {
+        $this->superAdminOnly();
+
+        $company = PengaturanAplikasi::getValue('company_information', [
+            'nama_perusahaan' => 'PT. Tinta Inspirasi Indonesia',
+            'alamat' => '',
+            'email' => '',
+            'telepon' => '',
+            'website' => '',
+        ]);
+
+        return view('settings.company', compact('company'));
+    }
+
+    public function updateCompany(Request $request)
+    {
+        $this->superAdminOnly();
+
+        $data = $request->validate([
+            'nama_perusahaan' => ['required', 'string', 'max:150'],
+            'alamat' => ['nullable', 'string', 'max:500'],
+            'email' => ['nullable', 'email', 'max:150'],
+            'telepon' => ['nullable', 'string', 'max:30'],
+            'website' => ['nullable', 'string', 'max:150'],
+        ]);
+
+        PengaturanAplikasi::setValue('company_information', $data);
+
+        return back()->with('success', 'Informasi perusahaan berhasil diperbarui.');
+    }
+
+    // PENGATURAN JAM KERJA
+    public function work()
+    {
+        $this->superAdminOnly();
+
+        $work = PengaturanAplikasi::getValue('work_schedule', [
+            'work_start' => '09:00',
+            'work_end' => '16:00',
+            'work_days' => [1, 2, 3, 4, 5],
+            'early_minutes' => 30,
+        ]);
+
+        return view('settings.work', compact('work'));
+    }
+
+    public function updateWork(Request $request)
+    {
+        $this->superAdminOnly();
+
+        $data = $request->validate([
+            'work_start' => ['required', 'date_format:H:i'],
+            'work_end' => ['required', 'date_format:H:i', 'after:work_start'],
+            'work_days' => ['required', 'array', 'min:1'],
+            'work_days.*' => ['required', 'integer', 'between:1,7'],
+            'early_minutes' => ['required', 'integer', 'min:0', 'max:180'],
+        ]);
+
+        $data['work_days'] = array_map('intval', $data['work_days']);
+
+        PengaturanAplikasi::setValue('work_schedule', $data);
+
+        return back()->with('success', 'Pengaturan jam kerja berhasil disimpan.');
+    }
+
+    // PENGATURAN NOTIFIKASI
+    public function notifications()
+    {
+        $key = 'notifications_user_' . auth()->id();
+
+        $notifications = PengaturanAplikasi::getValue($key, [
+            'attendance' => true,
+            'leave' => true,
+            'payroll' => true,
+            'system' => true,
+        ]);
+
+        return view('settings.notifications', compact('notifications'));
+    }
+
+    public function updateNotifications(Request $request)
+    {
+        $data = $request->validate([
+            'attendance' => ['nullable', 'boolean'],
+            'leave' => ['nullable', 'boolean'],
+            'payroll' => ['nullable', 'boolean'],
+            'system' => ['nullable', 'boolean'],
+        ]);
+
+        $settings = [
+            'attendance' => $request->boolean('attendance'),
+            'leave' => $request->boolean('leave'),
+            'payroll' => $request->boolean('payroll'),
+            'system' => $request->boolean('system'),
+        ];
+
+        PengaturanAplikasi::setValue(
+            'notifications_user_' . auth()->id(),
+            $settings
+        );
+
+        return back()->with('success', 'Pengaturan notifikasi berhasil disimpan.');
+    }
+
+    // PREFERENSI APLIKASI
+    public function preferences()
+    {
+        $key = 'preferences_user_' . auth()->id();
+
+        $preferences = PengaturanAplikasi::getValue($key, [
+            'language' => 'id',
+            'items_per_page' => 10,
+        ]);
+
+        return view('settings.preferences', compact('preferences'));
+    }
+
+    public function updatePreferences(Request $request)
+    {
+        $data = $request->validate([
+            'language' => ['required', 'in:id,en'],
+            'items_per_page' => ['required', 'integer', 'in:10,25,50'],
+        ]);
+
+        PengaturanAplikasi::setValue(
+            'preferences_user_' . auth()->id(),
+            $data
+        );
+
+        return back()->with('success', 'Preferensi aplikasi berhasil disimpan.');
+    }
+
+    // KALENDER HARI LIBUR
+    public function holidays()
+    {
+        $this->superAdminOnly();
+
+        $holidays = PengaturanAplikasi::getValue(
+            'holiday_dates',
+            config('payroll.holidays', [])
+        );
+
+        return view('settings.holidays', compact('holidays'));
+    }
+
+    public function updateHolidays(Request $request)
+    {
+        $this->superAdminOnly();
+
+        $request->validate([
+            'dates' => ['nullable', 'string', 'max:10000'],
+        ]);
+
+        $dates = preg_split('/\r\n|\r|\n/', $request->input('dates', ''));
+        $holidays = [];
+
+        foreach ($dates as $date) {
+            $date = trim($date);
+
+            if ($date === '') {
+                continue;
+            }
+
+            $validator = \Illuminate\Support\Facades\Validator::make(
+                ['date' => $date],
+                ['date' => ['required', 'date_format:Y-m-d']]
+            );
+
+            if ($validator->fails()) {
+                return back()
+                    ->withErrors(['dates' => "Format tanggal '{$date}' tidak valid. Gunakan YYYY-MM-DD."])
+                    ->withInput();
+            }
+
+            $holidays[] = $date;
+        }
+
+        $holidays = array_values(array_unique($holidays));
+        sort($holidays);
+
+        PengaturanAplikasi::setValue('holiday_dates', $holidays);
+
+        return back()->with('success', 'Kalender hari libur berhasil diperbarui.');
+    }
+
+    // KEAMANAN AKUN
+    public function security()
+    {
+        return view('settings.security');
+    }
+}
+
+
+========== app/Http/Controllers/ProfileController.php ==========
+<?php
+
+namespace App\Http\Controllers;
+
+use Illuminate\Http\Request;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules\Password;
+use Illuminate\View\View;
+
+class ProfileController extends Controller
+{
+    public function edit(Request $request): View
+    {
+        $user = $request->user()->load('employee.department', 'employee.supervisor');
+
+        return view('profile.edit', compact('user'));
+    }
+
+    // Memperbarui informasi profil
+    public function update(Request $request): RedirectResponse
+    {
+        $user = $request->user();
+
+        $validated = $request->validate([
+            'username' => [
+                $user->role === 'super_admin' ? 'required' : 'nullable',
+                'string',
+                'max:100',
+                'regex:/^[A-Za-z0-9._-]+$/',
+                Rule::unique('tbl_pengguna', 'username')->ignore($user->id_pengguna, 'id_pengguna'),
+            ],
+            'email' => [
+                'required',
+                'email:rfc',
+                'max:150',
+                Rule::unique('tbl_pengguna', 'email')->ignore($user->id_pengguna, 'id_pengguna'),
+            ],
+            'nama_lengkap' => [
+                $user->employee ? 'required' : 'nullable',
+                'string',
+                'max:150',
+            ],
+            'no_telepon' => ['nullable', 'string', 'max:20'],
+            'alamat' => ['nullable', 'string', 'max:2000'],
+            'foto_profil' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
+        ]);
+
+        // Informasi akun
+        $user->username = $validated['username'] ?? null;
+        $user->email = $validated['email'];
+
+        // Upload foto profil baru
+        if ($request->hasFile('foto_profil')) {
+            $newPhoto = $request->file('foto_profil')->store('profile', 'public');
+
+            if ($user->foto_profil) {
+                Storage::disk('public')->delete($user->foto_profil);
+            }
+
+            $user->foto_profil = $newPhoto;
+        }
+
+        $user->save();
+
+        // Informasi pribadi hanya diperbarui jika memiliki data karyawan
+        if ($user->employee) {
+            $user->employee->update([
+                'nama_lengkap' => $validated['nama_lengkap'],
+                'no_telepon' => $validated['no_telepon'] ?? null,
+                'alamat' => $validated['alamat'] ?? null,
+            ]);
+        }
+
+        return redirect()
+            ->route('profile.edit')
+            ->with('status', 'Profil akun berhasil diperbarui.');
+    }
+
+    // Mengganti password akun sendiri
+    public function updatePassword(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'current_password' => ['required', 'current_password'],
+            'password' => [
+                'required',
+                'string',
+                'max:72',
+                'confirmed',
+                Password::min(8)->letters()->numbers(),
+            ],
+        ], [
+            'current_password.current_password' => 'Password saat ini tidak sesuai.',
+            'password.confirmed' => 'Konfirmasi password baru tidak cocok.',
+        ]);
+
+        $request->user()->update([
+            'password' => $validated['password'],
+        ]);
+
+        return redirect()
+            ->route('profile.edit')
+            ->with('status', 'Password berhasil diperbarui.');
+    }
+}
+
+
+========== app/Models/PengaturanAplikasi.php ==========
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+
+class PengaturanAplikasi extends Model
+{
+    protected $table = 'tbl_pengaturan_aplikasi';
+
+    protected $primaryKey = 'id_pengaturan';
+
+    protected $fillable = [
+        'kunci',
+        'nilai',
+    ];
+
+    protected function casts(): array
+    {
+        return [
+            'nilai' => 'array',
+        ];
+    }
+
+    public static function getValue(string $key, mixed $default = null): mixed
+    {
+        $setting = static::where('kunci', $key)->first();
+
+        return $setting?->nilai ?? $default;
+    }
+
+    public static function setValue(string $key, mixed $value): void
+    {
+        static::updateOrCreate(
+            ['kunci' => $key],
+            ['nilai' => $value]
+        );
+    }
+}
+
+
+========== app/Support/WorkCalendar.php ==========
+<?php
+
+namespace App\Support;
+
+use App\Models\PengaturanAplikasi;
+use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
+
+/**
+ * Aturan jam dan hari kerja aplikasi.
+ * Pengaturan dibaca dari database melalui PengaturanAplikasi.
+ */
+final class WorkCalendar
+{
+    private static function schedule(): array
+    {
+        $defaults = [
+            'work_start' => config('attendance.work_start', '09:00'),
+            'work_end' => config('attendance.work_end', '16:00'),
+            'work_days' => config('attendance.work_days', [1, 2, 3, 4, 5]),
+            'early_minutes' => config('attendance.early_minutes', 30),
+        ];
+
+        $saved = PengaturanAplikasi::getValue('work_schedule', []);
+
+        return array_replace($defaults, (array) $saved);
+    }
+
+    public static function isWorkingDay(CarbonInterface $date): bool
+    {
+        $schedule = self::schedule();
+
+        return in_array(
+            $date->dayOfWeekIso,
+            $schedule['work_days'],
+            true
+        );
+    }
+
+    public static function workStart(CarbonInterface $date): CarbonImmutable
+    {
+        $schedule = self::schedule();
+
+        return self::at($date, (string) $schedule['work_start']);
+    }
+
+    public static function workEnd(CarbonInterface $date): CarbonImmutable
+    {
+        $schedule = self::schedule();
+
+        return self::at($date, (string) $schedule['work_end']);
+    }
+
+    public static function earlyCutoff(CarbonInterface $date): CarbonImmutable
+    {
+        $schedule = self::schedule();
+
+        return self::workStart($date)->subMinutes(
+            (int) $schedule['early_minutes']
+        );
+    }
+
+    public static function isHoliday(CarbonInterface $date): bool
+    {
+        $holidays = PengaturanAplikasi::getValue(
+            'holiday_dates',
+            config('payroll.holidays', [])
+        );
+
+        return in_array(
+            $date->toDateString(),
+            (array) $holidays,
+            true
+        );
+    }
+
+    public static function isPayableWorkingDay(CarbonInterface $date): bool
+    {
+        return self::isWorkingDay($date) && !self::isHoliday($date);
+    }
+
+    public static function workingDaysBetween(
+        CarbonInterface $from,
+        CarbonInterface $to
+    ): int {
+        $count = 0;
+
+        for (
+            $day = CarbonImmutable::parse($from->toDateString());
+            $day->lte($to);
+            $day = $day->addDay()
+        ) {
+            if (self::isPayableWorkingDay($day)) {
+                $count++;
+            }
+        }
+
+        return $count;
+    }
+
+    private static function at(
+        CarbonInterface $date,
+        string $time
+    ): CarbonImmutable {
+        return CarbonImmutable::parse($date->toDateString())
+            ->setTimeFromTimeString($time);
+    }
+}
+
+
+========== app/Services/AttendanceService.php ==========
+<?php
+
+namespace App\Services;
+
+use App\Exceptions\AttendanceException;
+use App\Models\Attendance;
+use App\Models\Employee;
+use App\Support\WorkCalendar;
+use Carbon\CarbonImmutable;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Throwable;
+
+/**
+ * SDD "AttendanceService": check-in / check-out.
+ *
+ * Aturan yang dijaga di sini (bukan di controller):
+ *  - waktu SELALU dari server, tidak pernah dari perangkat pengguna
+ *  - akun & karyawan harus aktif dan sudah disetujui
+ *  - satu baris per karyawan per hari (juga dijaga unique index di database)
+ *  - foto + koordinat wajib untuk check-in maupun check-out (SRS FR-007, AC-005)
+ *  - status "terlambat" bila check-in melewati jam masuk dari WorkCalendar
+    *  - check-in hanya pada hari kerja dan setelah batas waktu paling awal
+ *  - atasan/HRD diberi notifikasi saat ada absensi baru yang menunggu persetujuan
+ */
+class AttendanceService
+{
+    public const DISK = 'local'; // privat: foto hanya bisa dibuka lewat route yang memeriksa hak akses
+
+    public function __construct(private ApprovalService $approvals, private NotificationService $notifications)
+    {
+    }
+
+    public function today(Employee $employee, ?CarbonImmutable $now = null): ?Attendance
+    {
+        $now ??= CarbonImmutable::now();
+
+        return Attendance::query()
+            ->where('id_karyawan', $employee->id_karyawan)
+            ->where('tanggal', $now->toDateString())
+            ->first();
+    }
+
+    /** 'hadir' bila tepat waktu, 'terlambat' bila melewati jam masuk. */
+    public function statusFor(CarbonImmutable $checkIn): string
+    {
+        return $checkIn->greaterThan(WorkCalendar::workStart($checkIn)) ? 'terlambat' : 'hadir';
+    }
+
+    public function checkIn(Employee $employee, UploadedFile $photo, float $latitude, float $longitude): Attendance
+    {
+        $this->assertCanRecord($employee);
+
+        $now = CarbonImmutable::now();
+
+        if (! WorkCalendar::isPayableWorkingDay($now)) {
+            throw new AttendanceException(
+                'Hari ini bukan hari kerja. Anda tidak dapat melakukan check-in.'
+            );
+        }
+        
+        $earlyCutoff = WorkCalendar::earlyCutoff($now);
+        
+        if ($now->lessThan($earlyCutoff)) {
+            throw new AttendanceException(
+                'Check-in belum dibuka. Anda dapat mulai absen pukul '.$earlyCutoff->format('H:i').'.'
+            );
+        }
+
+        if ($existing = $this->today($employee, $now)) {
+            throw new AttendanceException(
+                $existing->status_persetujuan === 'rejected'
+                    ? 'Absensi hari ini sudah ditolak oleh atasan. Hubungi HRD untuk koreksi.'
+                    : 'Anda sudah check-in hari ini pukul '.substr($existing->jam_masuk, 0, 5).'.'
+            );
+        }
+
+        $path = $this->storePhoto($photo, $now);
+
+        try {
+            $attendance = DB::transaction(fn () => Attendance::create([
+                'id_karyawan' => $employee->id_karyawan,
+                'tanggal' => $now->toDateString(),
+                'jam_masuk' => $now->format('H:i:s'),
+                'foto_masuk' => $path,
+                'lat_masuk' => $latitude,
+                'long_masuk' => $longitude,
+                'status' => $this->statusFor($now),
+                'status_persetujuan' => 'pending',
+            ]));
+        } catch (UniqueConstraintViolationException) {
+            // Dua permintaan bersamaan (mis. tombol ditekan dua kali): yang kedua ditolak.
+            Storage::disk(self::DISK)->delete($path);
+            throw new AttendanceException('Absensi hari ini sudah tercatat.');
+        } catch (Throwable $e) {
+            Storage::disk(self::DISK)->delete($path);
+            throw $e;
+        }
+
+        $this->notifyApprovers($employee, $attendance);
+
+        return $attendance;
+    }
+
+    public function checkOut(Employee $employee, UploadedFile $photo, float $latitude, float $longitude): Attendance
+    {
+        $this->assertCanRecord($employee);
+
+        $now = CarbonImmutable::now();
+        $attendance = $this->today($employee, $now);
+
+        if (! $attendance) {
+            throw new AttendanceException('Anda belum check-in hari ini.');
+        }
+        if ($attendance->status_persetujuan === 'rejected') {
+            throw new AttendanceException('Absensi hari ini sudah ditolak oleh atasan. Hubungi HRD untuk koreksi.');
+        }
+        if ($attendance->jam_keluar !== null) {
+            throw new AttendanceException('Anda sudah check-out hari ini pukul '.substr($attendance->jam_keluar, 0, 5).'.');
+        }
+
+        $path = $this->storePhoto($photo, $now);
+
+        // Update bersyarat: hanya jika jam_keluar masih kosong (aman dari penekanan ganda).
+        $affected = Attendance::query()
+            ->whereKey($attendance->getKey())
+            ->whereNull('jam_keluar')
+            ->update([
+                'jam_keluar' => $now->format('H:i:s'),
+                'foto_keluar' => $path,
+                'lat_keluar' => $latitude,
+                'long_keluar' => $longitude,
+                'updated_at' => $now,
+            ]);
+
+        if ($affected === 0) {
+            Storage::disk(self::DISK)->delete($path);
+            throw new AttendanceException('Anda sudah check-out hari ini.');
+        }
+
+        return $attendance->refresh();
+    }
+
+    private function assertCanRecord(Employee $employee): void
+    {
+        $user = $employee->user;
+
+        if ($employee->status !== 'aktif' || ! $user || ! $user->isActive() || ! $user->isApproved()) {
+            throw new AttendanceException('Akun atau data karyawan Anda tidak aktif. Hubungi HRD.');
+        }
+    }
+
+    private function storePhoto(UploadedFile $photo, CarbonImmutable $now): string
+    {
+        $path = $photo->store('absensi/'.$now->format('Y/m'), self::DISK);
+
+        if (! $path) {
+            throw new AttendanceException('Foto gagal disimpan. Silakan coba lagi.');
+        }
+
+        return $path;
+    }
+
+    private function notifyApprovers(Employee $employee, Attendance $attendance): void
+    {
+        $approvers = $this->approvals->approversFor($employee);
+        if ($approvers->isEmpty()) {
+            return;
+        }
+
+        $status = $attendance->status === 'terlambat' ? 'terlambat' : 'tepat waktu';
+
+        $this->notifications->send(
+            $approvers,
+            'Absensi menunggu persetujuan',
+            "{$employee->nama_lengkap} check-in pukul ".substr($attendance->jam_masuk, 0, 5)." ({$status}).",
+            'absensi',
+        );
+    }
+}
+
+
+========== app/Services/PayrollService.php ==========
+<?php
+
+namespace App\Services;
+
+use App\Exceptions\PayrollException;
+use App\Models\Attendance;
+use App\Models\Employee;
+use App\Models\LeaveRequest;
+use App\Models\Payroll;
+use App\Models\User;
+use App\Support\WorkCalendar;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * SDD "PayrollService". Alur status tbl_penggajian:
+ *
+ *   draft --(karyawan "Ambil Gaji")--> pending_approval --(atasan setuju)--> approved --(HRD/Super Admin bayar)--> paid
+ *                                              \--(atasan tolak)--> rejected --(karyawan ajukan ulang)--> pending_approval
+ *
+ * Tarif pajak/BPJS memakai persentase di config/payroll.php (bawaan 0) — bukan tarif resmi.
+ */
+class PayrollService
+{
+    /** Peran yang boleh membuat (generate) dan menandai gaji sebagai dibayar. */
+    public const MANAGER_ROLES = ['super_admin', 'hrd'];
+
+    public function __construct(private ApprovalService $approvals, private NotificationService $notifications)
+    {
+    }
+
+    public static function periodStart(int $bulan, int $tahun): CarbonImmutable
+    {
+        return CarbonImmutable::create($tahun, $bulan, 1)->startOfDay();
+    }
+
+    public static function periodLabel(int $bulan, int $tahun): string
+    {
+        return self::periodStart($bulan, $tahun)->locale('id')->translatedFormat('F Y');
+    }
+
+    public function canManage(User $user): bool
+    {
+        return in_array($user->role, self::MANAGER_ROLES, true);
+    }
+
+    /** Karyawan baru boleh mengklaim setelah bulan periode berakhir, agar potongan absensi sudah final. */
+    public function isClaimable(Payroll $payroll, ?CarbonImmutable $today = null): bool
+    {
+        $today ??= CarbonImmutable::now()->startOfDay();
+        $periodEnd = self::periodStart($payroll->bulan, $payroll->tahun)->endOfMonth()->startOfDay();
+
+        return in_array($payroll->status, ['draft', 'rejected'], true) && $today->gt($periodEnd);
+    }
+
+    public function canApprove(User $approver, Payroll $payroll): bool
+    {
+        $payroll->loadMissing('employee');
+
+        return $payroll->status === 'pending_approval'
+            && $payroll->employee !== null
+            && $this->approvals->canApproveFor($approver, $payroll->employee);
+    }
+
+    public function canPay(User $user, Payroll $payroll): bool
+    {
+        $payroll->loadMissing('employee');
+
+        return $payroll->status === 'approved'
+            && $this->canManage($user)
+            && $payroll->employee?->id_pengguna !== $user->id_pengguna;
+    }
+
+    /**
+     * Buat/perbarui draft gaji seluruh karyawan aktif untuk satu periode. Baris yang sudah diklaim,
+     * disetujui, atau dibayar tidak disentuh.
+     *
+     * @return array{created: int, updated: int, locked: int, no_salary: int}
+     */
+    public function generate(int $bulan, int $tahun, User $actor): array
+    {
+        if (! $this->canManage($actor)) {
+            throw new PayrollException('Hanya Super Admin atau HRD yang dapat membuat penggajian.');
+        }
+
+        $start = self::periodStart($bulan, $tahun);
+        if ($start->gt(CarbonImmutable::now())) {
+            throw new PayrollException('Periode penggajian belum dimulai.');
+        }
+
+        $result = ['created' => 0, 'updated' => 0, 'locked' => 0, 'no_salary' => 0];
+
+        $employees = Employee::query()
+            ->where('tbl_karyawan.status', 'aktif')
+            ->whereHas('user', fn ($q) => $q->where('status', 'aktif')->where('status_persetujuan', 'approved'))
+            ->where(fn ($q) => $q->whereNull('tanggal_masuk')->orWhere('tanggal_masuk', '<=', $start->endOfMonth()->toDateString()))
+            ->orderBy('id_karyawan')
+            ->get();
+
+        DB::transaction(function () use ($employees, $bulan, $tahun, &$result) {
+            foreach ($employees as $employee) {
+                if ((float) $employee->gaji_pokok <= 0) {
+                    $result['no_salary']++;
+
+                    continue;
+                }
+
+                $existing = Payroll::query()
+                    ->where('id_karyawan', $employee->id_karyawan)
+                    ->where('bulan', $bulan)
+                    ->where('tahun', $tahun)
+                    ->lockForUpdate()
+                    ->first();
+
+                if ($existing && $existing->status !== 'draft') {
+                    $result['locked']++;
+
+                    continue;
+                }
+
+                $components = $this->calculate($employee, $bulan, $tahun);
+
+                if ($existing) {
+                    $existing->fill($components)->save();
+                    $result['updated']++;
+                } else {
+                    Payroll::create(['id_karyawan' => $employee->id_karyawan, 'bulan' => $bulan, 'tahun' => $tahun, 'status' => 'draft'] + $components);
+                    $result['created']++;
+                }
+            }
+        });
+
+        return $result;
+    }
+
+    /**
+     * Komponen gaji satu karyawan untuk satu periode.
+     *
+     * @return array{gaji_pokok: float, tunjangan: float, potongan_absensi: float, pph21: float, bpjs_tk: float, bpjs_kes: float, gaji_bersih: float}
+     */
+    public function calculate(Employee $employee, int $bulan, int $tahun): array
+    {
+        $start = self::periodStart($bulan, $tahun);
+        $end = $start->endOfMonth()->startOfDay();
+
+        $workDaysInMonth = WorkCalendar::workingDaysBetween($start, $end);
+        $joined = $employee->tanggal_masuk ? CarbonImmutable::parse($employee->tanggal_masuk)->startOfDay() : null;
+        $from = $joined && $joined->gt($start) ? $joined : $start;
+
+        $workDaysEmployed = $from->gt($end) ? 0 : WorkCalendar::workingDaysBetween($from, $end);
+        $dailyRate = $workDaysInMonth > 0 ? (float) $employee->gaji_pokok / $workDaysInMonth : 0.0;
+
+        // Karyawan yang masuk di tengah bulan menerima gaji pokok sebanding hari kerjanya.
+        $gajiPokok = $workDaysInMonth > 0
+            ? round((float) $employee->gaji_pokok * ($workDaysEmployed / $workDaysInMonth), 2)
+            : 0.0;
+
+        $alphaDays = $this->alphaDays($employee, $from, min($end, CarbonImmutable::now()->startOfDay()->subDay()));
+        $potongan = min($gajiPokok, round($alphaDays * $dailyRate, 2));
+
+        $rate = fn (string $key) => round($gajiPokok * ((float) config("payroll.{$key}", 0)) / 100, 2);
+
+        $payroll = new Payroll([
+            'gaji_pokok' => $gajiPokok,
+            'tunjangan' => round((float) config('payroll.tunjangan_tetap', 0), 2),
+            'potongan_absensi' => $potongan,
+            'pph21' => $rate('pph21_rate'),
+            'bpjs_tk' => $rate('bpjs_tk_rate'),
+            'bpjs_kes' => $rate('bpjs_kes_rate'),
+        ]);
+        $payroll->recalculate();
+
+        return [
+            'gaji_pokok' => $gajiPokok,
+            'tunjangan' => (float) $payroll->tunjangan,
+            'potongan_absensi' => $potongan,
+            'pph21' => (float) $payroll->pph21,
+            'bpjs_tk' => (float) $payroll->bpjs_tk,
+            'bpjs_kes' => (float) $payroll->bpjs_kes,
+            'gaji_bersih' => max(0.0, (float) $payroll->gaji_bersih),
+        ];
+    }
+
+    /**
+     * Jumlah hari kerja tanpa absensi yang sah dan tanpa izin/cuti/sakit yang disetujui.
+     * Absensi yang menunggu persetujuan dianggap hadir; yang ditolak atau berstatus alpha dianggap tidak hadir.
+     */
+    public function alphaDays(Employee $employee, CarbonImmutable $from, CarbonImmutable $to): int
+    {
+        if ($from->gt($to)) {
+            return 0;
+        }
+
+        $present = Attendance::query()
+            ->where('id_karyawan', $employee->id_karyawan)
+            ->whereBetween('tanggal', [$from->toDateString(), $to->toDateString()])
+            ->where('status_persetujuan', '!=', 'rejected')
+            ->where('status', '!=', 'alpha')
+            ->pluck('tanggal')
+            ->map(fn ($d) => CarbonImmutable::parse($d)->toDateString())
+            ->flip();
+
+        $excusedKinds = array_values(array_diff(['cuti', 'izin', 'sakit'], (array) config('payroll.deduct_leave_types', [])));
+
+        $excused = [];
+        LeaveRequest::query()
+            ->where('id_karyawan', $employee->id_karyawan)
+            ->where('status', 'approved')
+            ->whereIn('jenis', $excusedKinds)
+            ->whereDate('tanggal_mulai', '<=', $to->toDateString())
+            ->whereDate('tanggal_selesai', '>=', $from->toDateString())
+            ->get(['tanggal_mulai', 'tanggal_selesai'])
+            ->each(function (LeaveRequest $leave) use (&$excused) {
+                for ($d = $leave->tanggal_mulai->toImmutable(); $d->lte($leave->tanggal_selesai); $d = $d->addDay()) {
+                    $excused[$d->toDateString()] = true;
+                }
+            });
+
+        $alpha = 0;
+        for ($day = $from; $day->lte($to); $day = $day->addDay()) {
+            if (! WorkCalendar::isPayableWorkingDay($day)) {
+                continue;
+            }
+            $key = $day->toDateString();
+            if (! isset($present[$key]) && ! isset($excused[$key])) {
+                $alpha++;
+            }
+        }
+
+        return $alpha;
+    }
+
+    /** "Ambil Gaji": karyawan mengajukan klaim ke atasan. Komponen dihitung ulang agar potongan absensi final. */
+    public function claim(Payroll $payroll, User $user): void
+    {
+        $payroll->loadMissing('employee.user');
+
+        if (! $payroll->employee || $payroll->employee->id_pengguna !== $user->id_pengguna) {
+            throw new PayrollException('Anda hanya dapat mengambil gaji milik sendiri.');
+        }
+
+        if (! $this->isClaimable($payroll)) {
+            throw new PayrollException(in_array($payroll->status, ['draft', 'rejected'], true)
+                ? 'Gaji periode ini baru dapat diambil setelah periode berakhir.'
+                : 'Gaji periode ini sudah diajukan atau diproses.');
+        }
+
+        DB::transaction(function () use ($payroll) {
+            $row = Payroll::query()->whereKey($payroll->getKey())->lockForUpdate()->firstOrFail();
+
+            if (! in_array($row->status, ['draft', 'rejected'], true)) {
+                throw new PayrollException('Gaji periode ini sudah diajukan atau diproses.');
+            }
+
+            $row->fill($this->calculate($payroll->employee, $row->bulan, $row->tahun));
+            $row->status = 'pending_approval';
+            $row->approved_by = null;
+            $row->approved_at = null;
+            $row->save();
+        });
+
+        $payroll->refresh();
+
+        $recipients = $this->approvals->approversFor($payroll->employee)
+            ->reject(fn (User $u) => $u->id_pengguna === $user->id_pengguna);
+
+        if ($recipients->isNotEmpty()) {
+            $period = self::periodLabel($payroll->bulan, $payroll->tahun);
+            $this->notifications->send(
+                $recipients,
+                'Pengajuan pengambilan gaji',
+                "{$payroll->employee->nama_lengkap} mengajukan pengambilan gaji periode {$period}. Menunggu persetujuan Anda.",
+                'gaji',
+            );
+        }
+    }
+
+    public function approve(Payroll $payroll, User $approver): void
+    {
+        $this->decide($payroll, $approver, 'approved', null);
+    }
+
+    public function reject(Payroll $payroll, User $approver, ?string $note = null): void
+    {
+        $this->decide($payroll, $approver, 'rejected', $note);
+    }
+
+    private function decide(Payroll $payroll, User $approver, string $decision, ?string $note): void
+    {
+        $payroll->loadMissing('employee.user');
+
+        if (! $this->canApprove($approver, $payroll)) {
+            throw new PayrollException('Penggajian ini tidak dapat Anda proses.');
+        }
+
+        // Update bersyarat: jika dua penyetuju menekan bersamaan, hanya satu yang berhasil.
+        $affected = Payroll::query()
+            ->whereKey($payroll->getKey())
+            ->where('status', 'pending_approval')
+            ->update(['status' => $decision, 'approved_by' => $approver->id_pengguna, 'approved_at' => now()]);
+
+        if ($affected === 0) {
+            throw new PayrollException('Penggajian ini sudah diproses oleh penyetuju lain.');
+        }
+
+        if ($owner = $payroll->employee?->user) {
+            $period = self::periodLabel($payroll->bulan, $payroll->tahun);
+            $kata = $decision === 'approved' ? 'disetujui' : 'ditolak';
+            $message = "Pengambilan gaji periode {$period} telah {$kata} oleh {$approver->nama_tampil}.";
+            if ($decision === 'rejected' && $note !== null && trim($note) !== '') {
+                $message .= ' Catatan: '.trim($note);
+            }
+
+            $this->notifications->send($owner, 'Gaji '.$kata, $message, 'gaji');
+        }
+    }
+
+    /** Super Admin/HRD menandai gaji yang sudah disetujui sebagai sudah ditransfer. */
+    public function markPaid(Payroll $payroll, User $actor): void
+    {
+        $payroll->loadMissing('employee.user');
+
+        if (! $this->canPay($actor, $payroll)) {
+            throw new PayrollException('Gaji ini tidak dapat ditandai dibayar oleh Anda.');
+        }
+
+        $affected = Payroll::query()
+            ->whereKey($payroll->getKey())
+            ->where('status', 'approved')
+            ->update(['status' => 'paid', 'tanggal_bayar' => now()->toDateString()]);
+
+        if ($affected === 0) {
+            throw new PayrollException('Gaji ini sudah diproses.');
+        }
+
+        if ($owner = $payroll->employee?->user) {
+            $period = self::periodLabel($payroll->bulan, $payroll->tahun);
+            $this->notifications->send($owner, 'Gaji dibayarkan', "Gaji periode {$period} telah dibayarkan.", 'gaji');
+        }
+    }
+}
+
+
+========== app/Services/AttendanceSummary.php ==========
+<?php
+
+namespace App\Services;
+
+use App\Models\Attendance;
+use App\Models\Employee;
+use App\Models\LeaveRequest;
+use App\Support\WorkCalendar;
+use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
+
+/**
+ * Hitungan untuk kartu "Kehadiran" di halaman Absensi.
+ *
+ *  Present: on_time (hadir, tidak awal) | early (hadir, >= early_minutes sebelum jam masuk) | late (terlambat)
+ *  Absent : no_clock_in (tidak ada absensi valid, tidak sedang izin/cuti, pada hari kerja)
+ *           no_clock_out (sudah check-in tetapi belum check-out; baru dihitung setelah jam pulang)
+ *           leaved (check-out sebelum jam pulang)
+ *  Away   : day_off (cuti + sakit yang disetujui) | time_off (izin yang disetujui)
+ *
+ * Absensi yang DITOLAK atasan tidak dihitung sebagai kehadiran.
+ */
+class AttendanceSummary
+{
+    /**
+     * @param  Builder  $employees  query Employee yang sudah dibatasi hak lihat pengguna
+     * @return array{present: array<string,int>, absent: array<string,int>, away: array<string,int>, working_day: bool}
+     */
+    public function forDate(Builder $employees, CarbonImmutable $date): array
+    {
+        $workingDay = WorkCalendar::isPayableWorkingDay($date);
+        $day = $date->toDateString();
+
+        // Hanya karyawan aktif (akun aktif & disetujui) yang sudah masuk kerja pada tanggal itu.
+        $activeIds = (clone $employees)
+            ->where('tbl_karyawan.status', 'aktif')
+            ->whereHas('user', fn (Builder $q) => $q->where('status', 'aktif')->where('status_persetujuan', 'approved'))
+            ->where(fn (Builder $q) => $q->whereNull('tbl_karyawan.tanggal_masuk')->orWhere('tbl_karyawan.tanggal_masuk', '<=', $day))
+            ->select('tbl_karyawan.id_karyawan');
+
+        $records = Attendance::query()
+            ->whereIn('id_karyawan', $activeIds)
+            ->where('tanggal', $day)
+            ->where('status_persetujuan', '!=', 'rejected')
+            ->where('status', '!=', 'alpha');
+
+        $early = WorkCalendar::earlyCutoff($date)->format('H:i:s');
+        $end = WorkCalendar::workEnd($date)->format('H:i:s');
+
+        $late = (clone $records)->where('status', 'terlambat')->count();
+        $onTimeAll = (clone $records)->where('status', 'hadir');
+        $earlyCount = (clone $onTimeAll)->where('jam_masuk', '<=', $early)->count();
+        $onTime = (clone $onTimeAll)->where('jam_masuk', '>', $early)->count();
+
+        // Izin/cuti/sakit yang disetujui dan mencakup tanggal ini (satu orang dihitung sekali per jenis).
+        $leaves = fn (array $kinds) => LeaveRequest::query()
+            ->where('status', 'approved')
+            ->whereIn('jenis', $kinds)
+            ->whereDate('tanggal_mulai', '<=', $day)
+            ->whereDate('tanggal_selesai', '>=', $day)
+            ->whereIn('id_karyawan', $activeIds);
+
+        $dayOff = $workingDay ? $leaves(['cuti', 'sakit'])->distinct()->count('id_karyawan') : 0;
+        $timeOff = $workingDay ? $leaves(['izin'])->distinct()->count('id_karyawan') : 0;
+
+        $noClockIn = 0;
+        if ($workingDay) {
+            $onLeave = $leaves(['cuti', 'sakit', 'izin'])->select('id_karyawan');
+            $noClockIn = Employee::query()
+                ->whereIn('tbl_karyawan.id_karyawan', $activeIds)
+                ->whereNotIn('tbl_karyawan.id_karyawan', (clone $records)->select('id_karyawan'))
+                ->whereNotIn('tbl_karyawan.id_karyawan', $onLeave)
+                ->count();
+        }
+
+        $isToday = $date->isSameDay(CarbonImmutable::now());
+        $afterClosing = ! $isToday || CarbonImmutable::now()->format('H:i:s') >= $end;
+        $noClockOut = $workingDay && $afterClosing ? (clone $records)->whereNull('jam_keluar')->count() : 0;
+        $leaved = (clone $records)->whereNotNull('jam_keluar')->where('jam_keluar', '<', $end)->count();
+
+        return [
+            'working_day' => $workingDay,
+            'present' => ['on_time' => $onTime, 'early' => $earlyCount, 'late' => $late],
+            'absent' => ['leaved' => $leaved, 'no_clock_in' => $noClockIn, 'no_clock_out' => $noClockOut],
+            'away' => ['day_off' => $dayOff, 'time_off' => $timeOff],
+        ];
+    }
+}
+
+
+========== app/Http/Controllers/DashboardController.php ==========
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Attendance;
+use App\Models\Department;
+use App\Models\Employee;
+use App\Models\LeaveRequest;
+use App\Models\Notifikasi;
+use App\Models\Payroll;
+use App\Models\User;
+use App\Support\WorkCalendar;
+use Carbon\CarbonImmutable;
+use Closure;
+use Illuminate\Contracts\View\View;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\Request;
+use Illuminate\Support\Str;
+
+class DashboardController extends Controller
+{
+    private const STATUSES = ['on_time', 'late', 'absent', 'leave'];
+
+    private const NOTIFICATION_TYPES = ['izin', 'cuti', 'absensi', 'gaji'];
+
+    private const ROWS = 6;
+
+    public function index(Request $request): View
+    {
+        $user = $request->user();
+
+        // Tampilan utama dashboard mengikuti mockup manajemen (attendance, announcement,
+        // schedule, dan ringkasan KPI). Dashboard karyawan tetap bisa dipindah ke route
+        // terpisah bila nanti ingin dibuat versi khusus karyawan.
+        return $this->managementDashboard($request, $user);
+    }
+
+    // =====================================================================
+    // Dashboard Super Admin / HRD / Supervisor / Direktur
+    // =====================================================================
+
+    private function managementDashboard(Request $request, User $user): View
+    {
+        $now = CarbonImmutable::now();
+        $dayStart = $now->startOfDay();
+        $cutoff = WorkCalendar::workStart($now);
+
+        $scopes = $this->statusScopes($dayStart, $cutoff);
+        $scope = $this->scopedEmployees($user);
+        $scopeIds = (clone $scope)->select('tbl_karyawan.id_karyawan');
+
+        // ---- Ringkasan absensi hari ini ----
+        $summary = [];
+        foreach (self::STATUSES as $key) {
+            $summary[$key] = $this->applyStatus(clone $scope, $key, $scopes)->count();
+        }
+
+        // Di luar hari kerja, termasuk hari libur, tidak dihitung "absent".
+        $workingDay = WorkCalendar::isPayableWorkingDay($now);
+        if (! $workingDay) {
+            $summary['absent'] = 0;
+        }
+
+        // ---- Antrean persetujuan (data nyata dari SDD) ----
+        $pendingLeave = LeaveRequest::query()->pending()->whereIn('id_karyawan', $scopeIds);
+        $pendingLeaveTotal = (clone $pendingLeave)->count();
+        $pendingAttendance = Attendance::query()->pending()->whereIn('id_karyawan', $scopeIds);
+        $pendingAttendanceTotal = (clone $pendingAttendance)->count();
+        $pendingPayroll = Payroll::query()->pendingApproval()->whereIn('id_karyawan', $scopeIds);
+        $pendingPayrollTotal = (clone $pendingPayroll)->count();
+        $pendingTotal = $pendingLeaveTotal + $pendingAttendanceTotal + $pendingPayrollTotal;
+
+        // ---- Kartu statistik ----
+        $quarterStart = $now->startOfQuarter();
+
+        $totalEmployees = (clone $scope)->count();
+        $newEmployees = (clone $scope)->where('tbl_karyawan.created_at', '>=', $quarterStart)->count();
+        $totalDepartments = Department::query()->count();
+        $newDepartments = Department::query()->where('created_at', '>=', $quarterStart)->count();
+        $present = $summary['on_time'] + $summary['late'];
+
+        $stats = [
+            ['label' => 'Total karyawan', 'value' => $totalEmployees, 'icon' => 'employees', 'tone' => 'pink', 'route' => 'employees.index',
+                'caption' => $newEmployees > 0 ? ['text' => "{$newEmployees} more than last quarter", 'trend' => true] : null],
+            ['label' => 'Hadir hari ini', 'value' => $present, 'icon' => 'attendance', 'tone' => 'violet', 'route' => 'attendance.index',
+                'caption' => ['text' => "{$summary['late']} terlambat, {$summary['absent']} absen", 'trend' => false]],
+            ['label' => 'Pending approval', 'value' => $pendingTotal, 'icon' => 'documents', 'tone' => 'blue', 'route' => null,
+                'caption' => $pendingTotal > 0
+                    ? ['text' => "{$pendingLeaveTotal} izin, {$pendingAttendanceTotal} absen, {$pendingPayrollTotal} gaji", 'trend' => false]
+                    : null],
+            ['label' => 'Total divisi', 'value' => $totalDepartments, 'icon' => 'org', 'tone' => 'green', 'route' => null,
+                'caption' => $newDepartments > 0 ? ['text' => "{$newDepartments} more than last quarter", 'trend' => true] : null],
+        ];
+
+        // ---- 6 aktivitas check-in terbaru hari ini (daftar lengkap ada di halaman Absensi) ----
+        $firstCheckIn = Attendance::query()
+            ->select('jam_masuk')
+            ->whereColumn('tbl_absensi.id_karyawan', 'tbl_karyawan.id_karyawan');
+        $scopes['present']($firstCheckIn);
+        $firstCheckIn->orderBy('jam_masuk')->limit(1);
+
+        $employees = (clone $scope)
+            ->select('tbl_karyawan.*')
+            ->addSelect(['first_check_in' => $firstCheckIn])
+            ->with(['user:id_pengguna,username,foto_profil', 'department:id_departemen,nama_departemen'])
+            ->orderByRaw('first_check_in IS NULL')
+            ->orderByDesc('first_check_in')
+            ->orderBy('tbl_karyawan.id_karyawan')
+            ->limit(self::ROWS)
+            ->get();
+
+        $leaveIds = LeaveRequest::query()
+            ->where('status', 'approved')
+            ->whereDate('tanggal_mulai', '<=', $dayStart->toDateString())
+            ->whereDate('tanggal_selesai', '>=', $dayStart->toDateString())
+            ->whereIn('id_karyawan', $employees->pluck('id_karyawan')->all())
+            ->pluck('id_karyawan')
+            ->flip();
+
+        $cutoffTime = $cutoff->format('H:i:s');
+
+        $rows = $employees->map(function (Employee $employee) use ($cutoffTime, $leaveIds, $workingDay) {
+            $firstIn = $employee->first_check_in; // TIME 'HH:MM:SS' atau null
+
+            return [
+                'name' => $employee->nama_lengkap,
+                'photo' => $employee->photo_url,
+                'status' => $firstIn
+                    ? ($firstIn <= $cutoffTime ? 'on_time' : 'late')
+                    : ($leaveIds->has($employee->id_karyawan) ? 'leave' : ($workingDay ? 'absent' : 'off')),
+                'check_in' => $firstIn ? CarbonImmutable::parse($firstIn)->format('H.i') : null,
+            ];
+        });
+
+        // ---- Notification: tbl_notifikasi milik user yang login (search + filter tipe) ----
+        $search = Str::limit(trim((string) $request->query('q', '')), 100, '');
+        $tipe = $request->query('tipe');
+        $tipe = in_array($tipe, self::NOTIFICATION_TYPES, true) ? $tipe : null;
+
+        $notificationQuery = Notifikasi::query()->where('id_pengguna', $user->id_pengguna);
+        $unreadTotal = (clone $notificationQuery)->belumDibaca()->count();
+
+        if ($search !== '') {
+            $like = '%'.addcslashes($search, '%_\\').'%';
+            $notificationQuery->where(fn (Builder $q) => $q->where('judul', 'like', $like)->orWhere('pesan', 'like', $like));
+        }
+        if ($tipe !== null) {
+            $notificationQuery->where('tipe', $tipe);
+        }
+
+        $notifications = $notificationQuery->orderByDesc('created_at')->orderByDesc('id_notifikasi')->limit(10)->get();
+
+        // ---- Submission: pengajuan izin/cuti yang menunggu persetujuan ----
+        $submissions = (clone $pendingLeave)
+            ->with('employee:id_karyawan,nama_lengkap')
+            ->latest()
+            ->limit(5)
+            ->get();
+
+        // ---- Approval: absensi dan penggajian yang menunggu persetujuan ----
+        $approvals = collect()
+            ->merge((clone $pendingAttendance)->with('employee:id_karyawan,nama_lengkap')->orderBy('tanggal', 'desc')->limit(5)->get()
+                ->map(fn (Attendance $a) => [
+                    'title' => 'Absensi '.($a->employee?->nama_lengkap ?? '-'),
+                    'subtitle' => CarbonImmutable::parse($a->tanggal)->locale('id')->translatedFormat('j M Y').', '
+                        .CarbonImmutable::parse($a->jam_masuk)->format('H.i'),
+                ]))
+            ->merge((clone $pendingPayroll)->with('employee:id_karyawan,nama_lengkap')->latest()->limit(5)->get()
+                ->map(fn (Payroll $g) => [
+                    'title' => 'Gaji '.($g->employee?->nama_lengkap ?? '-'),
+                    'subtitle' => CarbonImmutable::create($g->tahun, $g->bulan, 1)->locale('id')->translatedFormat('F Y'),
+                ]))
+            ->take(5)
+            ->values();
+
+        // ---- Leave Schedule: izin/cuti/sakit yang disetujui dan belum berakhir ----
+        $scheduleQuery = LeaveRequest::query()
+            ->where('status', 'approved')
+            ->whereDate('tanggal_selesai', '>=', $dayStart->toDateString())
+            ->whereIn('id_karyawan', $scopeIds);
+        $scheduleTotal = (clone $scheduleQuery)->count();
+        $schedules = $scheduleQuery
+            ->with('employee.user:id_pengguna,username,foto_profil')
+            ->orderBy('tanggal_mulai')
+            ->limit(3)
+            ->get();
+
+        return view('dashboard.index', [
+            'user' => $user,
+            'photo' => $user->employee?->photo_url,
+            'greeting' => $this->greeting($now),
+            'dateLabel' => $now->locale('id')->translatedFormat('l, j F Y'),
+            'stats' => $stats,
+            'summary' => $summary,
+            'rows' => $rows,
+            'search' => $search,
+            'tipe' => $tipe,
+            'notifications' => $notifications,
+            'unreadTotal' => $unreadTotal,
+            'pendingLeaveTotal' => $pendingLeaveTotal,
+            'submissions' => $submissions,
+            'approvals' => $approvals,
+            'approvalTotal' => $pendingAttendanceTotal + $pendingPayrollTotal,
+            'schedules' => $schedules,
+            'scheduleTotal' => $scheduleTotal,
+        ]);
+    }
+
+    // =====================================================================
+    // Dashboard Karyawan
+    // =====================================================================
+
+    private function employeeDashboard(User $user): View
+    {
+        $now = CarbonImmutable::now();
+        $employee = $user->employee;
+        $cutoffTime = WorkCalendar::workStart($now)->format('H:i:s');
+
+        $attendance = $employee?->attendances()
+            ->where('tanggal', $now->toDateString())
+            ->where('status_persetujuan', '!=', 'rejected')
+            ->first();
+
+        $jamMasuk = $attendance?->jam_masuk;
+
+        return view('dashboard.employee', [
+            'user' => $user,
+            'photo' => $employee?->photo_url,
+            'employee' => $employee,
+            'greeting' => $this->greeting($now),
+            'dateLabel' => $now->locale('id')->translatedFormat('l, j F Y'),
+            'checkIn' => $jamMasuk ? CarbonImmutable::parse($jamMasuk)->format('H.i') : null,
+            'isLate' => $jamMasuk ? $jamMasuk > $cutoffTime : false,
+            'workStart' => substr($cutoffTime, 0, 5),
+        ]);
+    }
+
+    // =====================================================================
+    // Helper
+    // =====================================================================
+
+    /**
+     * Karyawan yang boleh dilihat user ini:
+     * Super Admin / HRD / Direktur = semua karyawan aktif (akun aktif & disetujui);
+     * Supervisor = hanya bawahan langsungnya.
+     */
+    private function scopedEmployees(User $user): Builder
+    {
+        $query = Employee::query()
+            ->where('tbl_karyawan.status', 'aktif')
+            ->whereHas('user', fn (Builder $q) => $q
+                ->where('status_persetujuan', 'approved')
+                ->where('status', 'aktif'));
+
+        if ($user->isSupervisor()) {
+            $query->where('tbl_karyawan.id_atasan', $user->employee?->id_karyawan ?? 0);
+        }
+
+        return $query;
+    }
+
+    /**
+     * Kondisi reusable (dipakai whereHas / whereDoesntHave).
+     * "present" = ada absensi hari ini yang bukan alpha dan belum ditolak atasan.
+     *
+     * @return array{present: Closure, onTime: Closure, onLeave: Closure}
+     */
+    private function statusScopes(CarbonImmutable $day, CarbonImmutable $cutoff): array
+    {
+        $date = $day->toDateString();
+        $cutoffTime = $cutoff->format('H:i:s');
+
+        $present = fn (Builder $q) => $q
+            ->where('tanggal', $date)
+            ->where('status', '!=', 'alpha')
+            ->where('status_persetujuan', '!=', 'rejected');
+
+        return [
+            'present' => $present,
+            'onTime' => fn (Builder $q) => $present($q)->where('jam_masuk', '<=', $cutoffTime),
+            'onLeave' => fn (Builder $q) => $q
+                ->where('status', 'approved')
+                ->whereDate('tanggal_mulai', '<=', $date)
+                ->whereDate('tanggal_selesai', '>=', $date),
+        ];
+    }
+
+    /**
+     * Prioritas status: ada absensi > sedang cuti/izin disetujui > absent.
+     * "Late" = jam masuk hari itu melewati jam masuk kerja (config/attendance.php).
+     */
+    private function applyStatus(Builder $query, string $status, array $scopes): Builder
+    {
+        return match ($status) {
+            'on_time' => $query->whereHas('attendances', $scopes['onTime']),
+            'late' => $query->whereHas('attendances', $scopes['present'])
+                ->whereDoesntHave('attendances', $scopes['onTime']),
+            'leave' => $query->whereDoesntHave('attendances', $scopes['present'])
+                ->whereHas('leaveRequests', $scopes['onLeave']),
+            'absent' => $query->whereDoesntHave('attendances', $scopes['present'])
+                ->whereDoesntHave('leaveRequests', $scopes['onLeave']),
+        };
+    }
+
+    private function greeting(CarbonImmutable $now): string
+    {
+        return match (true) {
+            $now->hour < 11 => 'Pagi',
+            $now->hour < 15 => 'Siang',
+            $now->hour < 18 => 'Sore',
+            default => 'Malam',
+        };
+    }
+}
+
+
+========== resources/views/settings/index.blade.php ==========
+<x-app-layout title="Settings">
+    <x-slot:heading>
+        <div>
+            <h1 class="text-xl font-semibold text-gray-900">Settings</h1>
+            <p class="mt-1 text-sm text-gray-500">Kelola pengaturan aplikasi dan akun Anda.</p>
+        </div>
+    </x-slot:heading>
+
+    @php
+        $userRole = auth()->user()->role;
+    @endphp
+
+    @if (session('success'))
+        <div class="mb-5 rounded-lg bg-green-50 px-4 py-3 text-sm text-green-700">
+            {{ session('success') }}
+        </div>
+    @endif
+
+    <div class="grid grid-cols-1 gap-5 md:grid-cols-2">
+        @if ($userRole === 'super_admin')
+            <a href="{{ route('settings.company') }}" class="rounded-xl border border-gray-200 bg-white p-6 shadow-sm transition hover:border-blue-400 hover:shadow-md">
+                <div class="mb-4 flex size-12 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
+                    <x-icon name="building-2" size="size-6" />
+                </div>
+                <h2 class="font-semibold text-gray-900">Informasi Perusahaan</h2>
+                <p class="mt-2 text-sm text-gray-500">Kelola identitas dan informasi perusahaan.</p>
+                <span class="mt-5 inline-flex items-center gap-2 text-sm font-medium text-blue-600">Atur informasi <x-icon name="arrow-right" size="size-4" /></span>
+            </a>
+
+            <a href="{{ route('settings.work') }}" class="rounded-xl border border-gray-200 bg-white p-6 shadow-sm transition hover:border-blue-400 hover:shadow-md">
+                <div class="mb-4 flex size-12 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
+                    <x-icon name="clock" size="size-6" />
+                </div>
+                <h2 class="font-semibold text-gray-900">Pengaturan Jam Kerja</h2>
+                <p class="mt-2 text-sm text-gray-500">Atur jam masuk, jam pulang, dan hari kerja.</p>
+                <a href="{{ route('settings.holidays') }}">
+                    Kalender Hari Libur
+                </a>
+                <span class="mt-5 inline-flex items-center gap-2 text-sm font-medium text-blue-600">Atur jam kerja <x-icon name="arrow-right" size="size-4" /></span>
+            </a>
+        @endif
+
+        <a href="{{ route('settings.notifications') }}" class="rounded-xl border border-gray-200 bg-white p-6 shadow-sm transition hover:border-blue-400 hover:shadow-md">
+            <div class="mb-4 flex size-12 items-center justify-center rounded-xl bg-amber-50 text-amber-600">
+                <x-icon name="bell" size="size-6" />
+            </div>
+            <h2 class="font-semibold text-gray-900">Pengaturan Notifikasi</h2>
+            <p class="mt-2 text-sm text-gray-500">Atur notifikasi yang ingin Anda terima.</p>
+            <span class="mt-5 inline-flex items-center gap-2 text-sm font-medium text-blue-600">Atur notifikasi <x-icon name="arrow-right" size="size-4" /></span>
+        </a>
+
+        <a href="{{ route('settings.preferences') }}" class="rounded-xl border border-gray-200 bg-white p-6 shadow-sm transition hover:border-blue-400 hover:shadow-md">
+            <div class="mb-4 flex size-12 items-center justify-center rounded-xl bg-purple-50 text-purple-600">
+                <x-icon name="sliders-horizontal" size="size-6" />
+            </div>
+            <h2 class="font-semibold text-gray-900">Preferensi Aplikasi</h2>
+            <p class="mt-2 text-sm text-gray-500">Sesuaikan bahasa dan tampilan data aplikasi.</p>
+            <span class="mt-5 inline-flex items-center gap-2 text-sm font-medium text-blue-600">Atur preferensi <x-icon name="arrow-right" size="size-4" /></span>
+        </a>
+    </div>
+</x-app-layout>
+
+
+========== resources/views/settings/company.blade.php ==========
+<x-app-layout title="Informasi Perusahaan">
+    <x-slot:heading>
+        <div>
+            <h1 class="text-xl font-semibold text-gray-900">Informasi Perusahaan</h1>
+            <p class="mt-1 text-sm text-gray-500">Kelola informasi identitas perusahaan.</p>
+        </div>
+    </x-slot:heading>
+
+    <div class="mx-auto max-w-3xl rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
+        @if (session('success'))
+            <div class="mb-5 rounded-lg bg-green-50 p-3 text-sm text-green-700">{{ session('success') }}</div>
+        @endif
+
+        <form action="{{ route('settings.company.update') }}" method="POST">
+            @csrf
+            @method('PUT')
+
+            <div class="space-y-5">
+                <div>
+                    <label class="mb-2 block text-sm font-medium">Nama Perusahaan</label>
+                    <input type="text" name="nama_perusahaan" value="{{ old('nama_perusahaan', $company['nama_perusahaan'] ?? '') }}" class="w-full rounded-lg border-gray-300 text-sm focus:border-blue-500 focus:ring-blue-500">
+                    @error('nama_perusahaan') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
+                </div>
+
+                <div>
+                    <label class="mb-2 block text-sm font-medium">Alamat Perusahaan</label>
+                    <textarea name="alamat" rows="3" class="w-full rounded-lg border-gray-300 text-sm focus:border-blue-500 focus:ring-blue-500">{{ old('alamat', $company['alamat'] ?? '') }}</textarea>
+                    @error('alamat') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
+                </div>
+
+                <div>
+                    <label class="mb-2 block text-sm font-medium">Email Perusahaan</label>
+                    <input type="email" name="email" value="{{ old('email', $company['email'] ?? '') }}" class="w-full rounded-lg border-gray-300 text-sm focus:border-blue-500 focus:ring-blue-500">
+                    @error('email') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
+                </div>
+
+                <div>
+                    <label class="mb-2 block text-sm font-medium">Nomor Telepon</label>
+                    <input type="text" name="telepon" value="{{ old('telepon', $company['telepon'] ?? '') }}" class="w-full rounded-lg border-gray-300 text-sm focus:border-blue-500 focus:ring-blue-500">
+                    @error('telepon') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
+                </div>
+
+                <div>
+                    <label class="mb-2 block text-sm font-medium">Website</label>
+                    <input type="text" name="website" value="{{ old('website', $company['website'] ?? '') }}" placeholder="https://..." class="w-full rounded-lg border-gray-300 text-sm focus:border-blue-500 focus:ring-blue-500">
+                    @error('website') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
+                </div>
+            </div>
+
+            <div class="mt-7 flex justify-end gap-3">
+                <a href="{{ route('settings.index') }}" class="rounded-lg border border-gray-300 px-5 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50">Kembali</a>
+                <button type="submit" class="rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-blue-700">Simpan Perubahan</button>
+            </div>
+        </form>
+    </div>
+</x-app-layout>
+
+
+========== resources/views/settings/work.blade.php ==========
+<x-app-layout title="Pengaturan Jam Kerja">
+    <x-slot:heading>
+        <div>
+            <h1 class="text-xl font-semibold text-gray-900">Pengaturan Jam Kerja</h1>
+            <p class="mt-1 text-sm text-gray-500">Atur jadwal operasional dan ketentuan jam kerja.</p>
+        </div>
+    </x-slot:heading>
+
+    <div class="mx-auto max-w-3xl rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
+        @if (session('success'))
+            <div class="mb-5 rounded-lg bg-green-50 p-3 text-sm text-green-700">{{ session('success') }}</div>
+        @endif
+
+        <form action="{{ route('settings.work.update') }}" method="POST">
+            @csrf
+            @method('PUT')
+
+            <div class="grid gap-5 sm:grid-cols-2">
+                <div>
+                    <label class="mb-2 block text-sm font-medium">Jam Masuk</label>
+                    <input type="time" name="work_start" value="{{ old('work_start', $work['work_start'] ?? '09:00') }}" class="w-full rounded-lg border-gray-300 text-sm">
+                    @error('work_start') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
+                </div>
+
+                <div>
+                    <label class="mb-2 block text-sm font-medium">Jam Pulang</label>
+                    <input type="time" name="work_end" value="{{ old('work_end', $work['work_end'] ?? '16:00') }}" class="w-full rounded-lg border-gray-300 text-sm">
+                    @error('work_end') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
+                </div>
+            </div>
+
+            <div class="mt-6">
+                <label class="mb-3 block text-sm font-medium">Hari Kerja</label>
+                @php
+                    $days = [1 => 'Senin', 2 => 'Selasa', 3 => 'Rabu', 4 => 'Kamis', 5 => 'Jumat', 6 => 'Sabtu', 7 => 'Minggu'];
+                    $selectedDays = old('work_days', $work['work_days'] ?? [1, 2, 3, 4, 5]);
+                @endphp
+
+                <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                    @foreach ($days as $number => $day)
+                        <label class="flex items-center gap-2 rounded-lg border border-gray-200 p-3 text-sm">
+                            <input type="checkbox" name="work_days[]" value="{{ $number }}" @checked(in_array($number, $selectedDays)) class="rounded border-gray-300 text-blue-600 focus:ring-blue-500">
+                            {{ $day }}
+                        </label>
+                    @endforeach
+                </div>
+                @error('work_days') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
+            </div>
+
+            <div class="mt-6">
+                <label class="mb-2 block text-sm font-medium">Batas Menit Absen Lebih Awal</label>
+                <input type="number" name="early_minutes" min="0" max="180" value="{{ old('early_minutes', $work['early_minutes'] ?? 30) }}" class="w-full rounded-lg border-gray-300 text-sm sm:max-w-xs">
+                <p class="mt-1 text-xs text-gray-500">Contoh: 30 menit sebelum jam masuk.</p>
+                @error('early_minutes') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
+            </div>
+
+            <div class="mt-7 flex justify-end gap-3">
+                <a href="{{ route('settings.index') }}" class="rounded-lg border border-gray-300 px-5 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50">Kembali</a>
+                <button type="submit" class="rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-blue-700">Simpan Perubahan</button>
+            </div>
+        </form>
+    </div>
+</x-app-layout>
+
+
+========== resources/views/settings/holidays.blade.php ==========
+<x-app-layout title="Kalender Hari Libur">
+    <x-slot:heading>
+        Kalender Hari Libur
+    </x-slot:heading>
+
+    <div class="max-w-3xl space-y-6">
+        <div class="rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
+            <h2 class="text-lg font-semibold text-gray-800">
+                Pengaturan Hari Libur
+            </h2>
+
+            <p class="mt-2 text-sm text-gray-500">
+                Masukkan tanggal hari libur nasional atau cuti bersama.
+                Satu tanggal untuk setiap baris dengan format YYYY-MM-DD.
+            </p>
+
+            @if (session('success'))
+                <div class="mt-4 rounded-lg bg-green-50 p-3 text-sm text-green-700">
+                    {{ session('success') }}
+                </div>
+            @endif
+
+            @if ($errors->has('dates'))
+                <div class="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">
+                    {{ $errors->first('dates') }}
+                </div>
+            @endif
+
+            <form action="{{ route('settings.holidays.update') }}" method="POST" class="mt-6 space-y-4">
+                @csrf
+                @method('PUT')
+
+                <div>
+                    <label for="dates" class="mb-2 block text-sm font-medium text-gray-700">
+                        Daftar Tanggal Libur
+                    </label>
+
+                    <textarea
+                        id="dates"
+                        name="dates"
+                        rows="10"
+                        placeholder="2026-01-01&#10;2026-03-20&#10;2026-12-25"
+                        class="w-full rounded-lg border border-gray-300 px-4 py-3 text-sm focus:border-indigo-500 focus:ring-indigo-500"
+                    >{{ old('dates', implode("\n", $holidays)) }}</textarea>
+                </div>
+
+                <p class="text-xs text-gray-500">
+                    Contoh: 2026-12-25 untuk tanggal 25 Desember 2026.
+                    Kosongkan daftar jika tidak ada tanggal libur tambahan.
+                </p>
+
+                <div class="flex justify-end">
+                    <button
+                        type="submit"
+                        class="rounded-lg bg-indigo-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-indigo-700"
+                    >
+                        Simpan Pengaturan
+                    </button>
+                </div>
+            </form>
+        </div>
+
+        <div class="rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
+            <h3 class="font-semibold text-gray-800">Tanggal Libur Tersimpan</h3>
+
+            @if (count($holidays))
+                <div class="mt-4 space-y-2">
+                    @foreach ($holidays as $holiday)
+                        <div class="flex items-center justify-between rounded-lg bg-gray-50 px-4 py-3">
+                            <span class="text-sm text-gray-700">{{ $holiday }}</span>
+                            <span class="text-xs text-gray-500">Hari libur</span>
+                        </div>
+                    @endforeach
+                </div>
+            @else
+                <p class="mt-3 text-sm text-gray-500">
+                    Belum ada tanggal libur yang disimpan.
+                </p>
+            @endif
+        </div>
+    </div>
+</x-app-layout>
+
+
+========== resources/views/settings/notifications.blade.php ==========
+<x-app-layout title="Pengaturan Notifikasi">
+    <x-slot:heading>
+        <div>
+            <h1 class="text-xl font-semibold text-gray-900">Pengaturan Notifikasi</h1>
+            <p class="mt-1 text-sm text-gray-500">Pilih jenis notifikasi yang ingin diterima.</p>
+        </div>
+    </x-slot:heading>
+
+    <div class="mx-auto max-w-3xl rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
+        @if (session('success'))
+            <div class="mb-5 rounded-lg bg-green-50 p-3 text-sm text-green-700">{{ session('success') }}</div>
+        @endif
+
+        <form action="{{ route('settings.notifications.update') }}" method="POST">
+            @csrf
+            @method('PUT')
+
+            @php
+                $items = [
+                    'attendance' => ['Absensi', 'Informasi terkait kehadiran dan keterlambatan.'],
+                    'leave' => ['Izin dan Cuti', 'Informasi pengajuan dan persetujuan izin atau cuti.'],
+                    'payroll' => ['Penggajian', 'Informasi terkait penggajian dan slip gaji.'],
+                    'system' => ['Informasi Sistem', 'Pemberitahuan umum mengenai aplikasi.'],
+                ];
+            @endphp
+
+            <div class="divide-y divide-gray-100">
+                @foreach ($items as $key => $item)
+                    <label class="flex cursor-pointer items-center justify-between gap-4 py-5">
+                        <div>
+                            <p class="text-sm font-medium text-gray-900">{{ $item[0] }}</p>
+                            <p class="mt-1 text-sm text-gray-500">{{ $item[1] }}</p>
+                        </div>
+                        <input type="checkbox" name="{{ $key }}" value="1" @checked(old($key, $notifications[$key] ?? true)) class="size-5 rounded border-gray-300 text-blue-600 focus:ring-blue-500">
+                    </label>
+                @endforeach
+            </div>
+
+            <div class="mt-7 flex justify-end gap-3">
+                <a href="{{ route('settings.index') }}" class="rounded-lg border border-gray-300 px-5 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50">Kembali</a>
+                <button type="submit" class="rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-blue-700">Simpan Perubahan</button>
+            </div>
+        </form>
+    </div>
+</x-app-layout>
+
+
+========== resources/views/settings/preferences.blade.php ==========
+<x-app-layout title="Preferensi Aplikasi">
+    <x-slot:heading>
+        <div>
+            <h1 class="text-xl font-semibold text-gray-900">Preferensi Aplikasi</h1>
+            <p class="mt-1 text-sm text-gray-500">Sesuaikan preferensi penggunaan aplikasi.</p>
+        </div>
+    </x-slot:heading>
+
+    <div class="mx-auto max-w-3xl rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
+        @if (session('success'))
+            <div class="mb-5 rounded-lg bg-green-50 p-3 text-sm text-green-700">{{ session('success') }}</div>
+        @endif
+
+        <form action="{{ route('settings.preferences.update') }}" method="POST">
+            @csrf
+            @method('PUT')
+
+            <div class="space-y-6">
+                <div>
+                    <label class="mb-2 block text-sm font-medium">Bahasa Aplikasi</label>
+                    <select name="language" class="w-full rounded-lg border-gray-300 text-sm sm:max-w-sm">
+                        <option value="id" @selected(old('language', $preferences['language'] ?? 'id') === 'id')>Bahasa Indonesia</option>
+                        <option value="en" @selected(old('language', $preferences['language'] ?? 'id') === 'en')>English</option>
+                    </select>
+                    @error('language') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
+                </div>
+
+                <div>
+                    <label class="mb-2 block text-sm font-medium">Jumlah Data per Halaman</label>
+                    <select name="items_per_page" class="w-full rounded-lg border-gray-300 text-sm sm:max-w-sm">
+                        @foreach ([10, 25, 50] as $amount)
+                            <option value="{{ $amount }}" @selected((int) old('items_per_page', $preferences['items_per_page'] ?? 10) === $amount)>{{ $amount }} data</option>
+                        @endforeach
+                    </select>
+                    @error('items_per_page') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
+                </div>
+            </div>
+
+            <div class="mt-7 flex justify-end gap-3">
+                <a href="{{ route('settings.index') }}" class="rounded-lg border border-gray-300 px-5 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50">Kembali</a>
+                <button type="submit" class="rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-blue-700">Simpan Perubahan</button>
+            </div>
+        </form>
+    </div>
+</x-app-layout>
+
+
+========== resources/views/settings/security.blade.php ==========
+<x-app-layout title="Keamanan Akun">
+    <x-slot:heading>
+        <div>
+            <h1 class="text-xl font-semibold text-gray-900">Keamanan Akun</h1>
+            <p class="mt-1 text-sm text-gray-500">Kelola keamanan akun Anda.</p>
+        </div>
+    </x-slot:heading>
+
+    <div class="mx-auto max-w-3xl rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
+        <h2 class="font-semibold text-gray-900">Ubah Password</h2>
+        <p class="mt-1 text-sm text-gray-500">Gunakan password yang kuat untuk menjaga keamanan akun.</p>
+
+        @if (session('success'))
+            <div class="mt-5 rounded-lg bg-green-50 p-3 text-sm text-green-700">{{ session('success') }}</div>
+        @endif
+
+        @if ($errors->any())
+            <div class="mt-5 rounded-lg bg-red-50 p-3 text-sm text-red-700">
+                <ul class="list-inside list-disc">
+                    @foreach ($errors->all() as $error)
+                        <li>{{ $error }}</li>
+                    @endforeach
+                </ul>
+            </div>
+        @endif
+
+        <form action="{{ route('settings.security.password') }}" method="POST" class="mt-6 space-y-5">
+            @csrf
+            @method('PUT')
+
+            <div>
+                <label class="mb-2 block text-sm font-medium">Password Saat Ini</label>
+                <input type="password" name="current_password" required autocomplete="current-password" class="w-full rounded-lg border-gray-300 text-sm">
+            </div>
+
+            <div>
+                <label class="mb-2 block text-sm font-medium">Password Baru</label>
+                <input type="password" name="password" required autocomplete="new-password" class="w-full rounded-lg border-gray-300 text-sm">
+            </div>
+
+            <div>
+                <label class="mb-2 block text-sm font-medium">Konfirmasi Password Baru</label>
+                <input type="password" name="password_confirmation" required autocomplete="new-password" class="w-full rounded-lg border-gray-300 text-sm">
+            </div>
+
+            <div class="flex justify-end gap-3">
+                <a href="{{ route('settings.index') }}" class="rounded-lg border border-gray-300 px-5 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50">Kembali</a>
+                <button type="submit" class="rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-blue-700">Perbarui Password</button>
+            </div>
+        </form>
+    </div>
+</x-app-layout>
+
+
+========== resources/views/components/app-layout.blade.php ==========
+@props(['title' => 'Dashboard'])
+@php
+    $user = auth()->user();
+    $userPhoto = $user->foto_profil
+        ? asset('storage/'.ltrim($user->foto_profil, '/'))
+        : $user->employee?->photo_url;
+
+    $roleLabels = [
+        'super_admin' => 'Super Admin',
+        'hrd'         => 'HRD',
+        'supervisor'  => 'Supervisor',
+        'direktur'    => 'CEO/Direktur',
+        'karyawan'    => 'Karyawan',
+    ];
+
+    $managers = ['super_admin', 'hrd', 'supervisor', 'direktur'];
+
+    // 'route' = nama route. Menu yang route-nya belum dibuat tampil nonaktif,
+    // lalu otomatis jadi link begitu route dengan nama tsb didaftarkan.
+    $menu = [
+        ['label' => 'Dashboard',          'icon' => 'dashboard',  'route' => 'dashboard',        'roles' => null],
+        ['label' => 'Absensi',            'icon' => 'attendance', 'route' => 'attendance.index', 'roles' => null],
+        ['label' => 'Karyawan',           'icon' => 'employees',  'route' => 'employees.index',  'roles' => $managers],
+        ['label' => 'Penggajian',         'icon' => 'payroll',    'route' => 'payroll.index',    'roles' => null],
+        ['label' => 'Izin & Cuti',        'icon' => 'leave',      'route' => 'leaves.index',     'roles' => null],
+        ['label' => 'Tracking Lokasi',    'icon' => 'tracking',   'route' => 'tracking.index',   'roles' => null],
+        ['label' => 'Laporan',            'icon' => 'reports',    'route' => 'reports.index',    'roles' => $managers],
+        ['label' => 'Manajemen Pengguna', 'icon' => 'users',      'route' => 'users.index',      'roles' => ['super_admin']],
+        ['label' => 'Settings',           'icon' => 'settings',   'route' => 'settings.index',   'roles' => ['super_admin']],
+    ];
+
+    $menu = array_filter($menu, fn ($m) => $m['roles'] === null || in_array($user->role, $m['roles'], true));
+    $hasRoute = fn (string $name) => \Illuminate\Support\Facades\Route::has($name);
+@endphp
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
+    <title>{{ $title }} - PT. Tinta Inspirasi Indonesia</title>
+    @stack('styles')
+    <link rel="preconnect" href="https://fonts.bunny.net">
+    <link href="https://fonts.bunny.net/css?family=poppins:400,500,600,700" rel="stylesheet">
+    @vite(['resources/css/app.css', 'resources/js/app.js'])
+</head>
+<body class="bg-[#f5f6fb] font-sans text-gray-900 antialiased"
+      x-data="{ open: window.matchMedia('(min-width: 1024px)').matches }"
+      @keydown.escape.window="if (window.innerWidth < 1024) open = false">
+
+    {{-- Overlay (hanya mobile) --}}
+    <div x-cloak x-show="open" x-transition.opacity
+         class="fixed inset-0 z-30 bg-gray-900/40 lg:hidden"
+         @click="open = false" aria-hidden="true"></div>
+
+    {{-- ================= SIDEBAR ================= --}}
+    <aside id="sidebar"
+           class="fixed inset-y-0 left-0 z-40 flex w-[230px] -translate-x-full flex-col bg-white shadow-card transition-transform duration-200 lg:translate-x-0"
+           :class="{ 'translate-x-0!': open, '-translate-x-full!': !open }"
+           aria-label="Menu utama">
+
+        <div class="flex justify-center px-6 pb-8 pt-10">
+            <img src="{{ asset('images/logoPT.png') }}" alt="PT. Tinta Inspirasi Indonesia" class="size-28 object-contain">
+        </div>
+
+        <nav class="flex-1 space-y-1 overflow-y-auto pb-4">
+            @foreach ($menu as $item)
+                @php
+                    $ready  = $hasRoute($item['route']);
+                    $active = $ready && (
+                        request()->routeIs($item['route']) ||
+                        ($item['route'] === 'settings.index' && request()->routeIs('settings.*'))
+                    );
+                @endphp
+
+                @if ($ready)
+                    <a href="{{ route($item['route']) }}"
+                       @if ($active) aria-current="page" @endif
+                       class="relative flex items-center gap-3.5 whitespace-nowrap py-3.5 pl-7 pr-3 text-sm focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-500 {{ $active ? 'bg-blue-50 font-medium text-blue-600' : 'text-gray-800 hover:bg-gray-50' }}">
+                        @if ($active)
+                            <span class="absolute inset-y-0 left-0 w-1.5 rounded-r-full bg-blue-600" aria-hidden="true"></span>
+                        @endif
+                        <x-icon :name="$item['icon']" />
+                        {{ $item['label'] }}
+                    </a>
+                @else
+                    <span aria-disabled="true" title="Halaman belum tersedia"
+                          class="flex cursor-default items-center gap-3.5 whitespace-nowrap py-3.5 pl-7 pr-3 text-sm text-gray-800">
+                        <x-icon :name="$item['icon']" />
+                        {{ $item['label'] }}
+                    </span>
+                @endif
+            @endforeach
+        </nav>
+    </aside>
+
+    {{-- ================= KONTEN ================= --}}
+    <div class="transition-[padding] duration-200 lg:pl-[230px]" :class="{ 'lg:pl-0!': !open }">
+        <header class="mx-auto flex w-full max-w-[1600px] items-start justify-between gap-4 px-4 pt-4 sm:px-6 lg:px-8">
+            <div class="flex min-w-0 items-start gap-4">
+                <button type="button" @click="open = !open"
+                        :aria-expanded="open.toString()" :aria-label="open ? 'Sembunyikan menu' : 'Tampilkan menu'" aria-controls="sidebar"
+                        class="flex size-11 shrink-0 items-center justify-center rounded-lg bg-white text-blue-600 shadow-card focus-visible:outline-2 focus-visible:outline-blue-500">
+                    <x-icon name="menu" />
+                </button>
+                <div class="min-w-0 flex-1 pt-1">{{ $heading ?? '' }}</div>
+            </div>
+
+            <div class="flex shrink-0 items-center gap-3">
+                {{-- Slot opsional untuk kontrol khusus halaman (mis. rentang tanggal) --}}
+                {{ $actions ?? '' }}
+
+                @if ($hasRoute('notifications.index'))
+                    <a href="{{ route('notifications.index') }}" aria-label="Notifikasi"
+                       class="flex size-11 items-center justify-center rounded-full border border-blue-400 bg-white text-gray-800 hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-blue-500">
+                        <x-icon name="bell" />
+                    </a>
+                @else
+                    <span aria-disabled="true" title="Notifikasi belum tersedia"
+                          class="flex size-11 cursor-not-allowed items-center justify-center rounded-full border border-blue-200 bg-white text-gray-400">
+                        <x-icon name="bell" />
+                    </span>
+                @endif
+
+                {{-- Avatar + menu akun --}}
+                <div class="relative" x-data="{ menu: false }" @keydown.escape="menu = false" @click.outside="menu = false">
+                    <button type="button" @click="menu = !menu" :aria-expanded="menu.toString()" aria-haspopup="true" aria-label="Menu akun"
+                            class="block rounded-full border border-blue-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500">
+                        <x-avatar :name="$user->nama_tampil" :photo="$userPhoto" size="size-11" />
+                    </button>
+                    <div x-cloak x-show="menu" x-transition
+                         class="absolute right-0 z-20 mt-2 w-56 rounded-xl bg-white p-2 shadow-lg ring-1 ring-gray-100">
+                        <div class="px-3 py-2">
+                            <p class="truncate text-sm font-medium text-gray-900">{{ $user->nama_tampil }}</p>
+                            <p class="text-xs text-gray-500">{{ $roleLabels[$user->role] ?? $user->role }}</p>
+                        </div>
+                        <a href="{{ route('profile.edit') }}"
+                            class="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm text-gray-700 hover:bg-gray-50">
+                            <x-icon name="users" size="size-4" />
+                            Profil Saya
+                        </a>
+                        <a href="{{ route('settings.security') }}"
+                            class="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm text-gray-700 hover:bg-gray-50">
+                            <x-icon name="settings" size="size-4" />
+                            Keamanan Akun
+                        </a>
+ 
+                        {{-- MENU AKSESIBILITAS --}}
+                        <div class="accessibility-wrapper">
+
+                            {{-- TRIGGER --}}
+                            <div class="accessibility-trigger">
+                                <x-icon name="eye" size="size-4" />
+                                <span>Aksesibilitas</span>
+                                <x-icon name="chevron-right" size="size-4" class="accessibility-arrow" />
+                            </div>
+
+                            {{-- DROPDOWN UTAMA --}}
+                            <div class="accessibility-dropdown">
+
+                                {{-- BUTA WARNA --}}
+                                <div class="accessibility-category">
+                                    <div class="accessibility-category-trigger">
+                                        <x-icon name="eye" size="size-4" />
+                                        <span>Buta Warna</span>
+                                        <x-icon name="chevron-right" size="size-4" class="accessibility-arrow" />
+                                    </div>
+
+                                    <div class="accessibility-submenu">
+                                        <button type="button" class="accessibility-option">Protanopia</button>
+                                        <button type="button" class="accessibility-option">Deuteranopia</button>
+                                        <button type="button" class="accessibility-option">Tritanopia</button>
+                                        <button type="button" class="accessibility-option">Normal / Reset</button>
+                                    </div>
+                                </div>
+
+                                {{-- TUNANETRA --}}
+                                <div class="accessibility-category">
+                                    <div class="accessibility-category-trigger">
+                                        <x-icon name="eye" size="size-4" />
+                                        <span>Tunanetra</span>
+                                        <x-icon name="chevron-right" size="size-4" class="accessibility-arrow" />
+                                    </div>
+
+                                    <div class="accessibility-submenu">
+                                        <button type="button" class="accessibility-option">Kontras Tinggi</button>
+                                        <button type="button" class="accessibility-option">Perbesar Tampilan</button>
+                                        <button type="button" class="accessibility-option">Bantuan Pembaca Layar</button>
+                                    </div>
+                                </div>
+
+                                {{-- KESULITAN MEMBACA --}}
+                                <div class="accessibility-category">
+                                    <div class="accessibility-category-trigger">
+                                        <x-icon name="settings" size="size-4" />
+                                        <span>Kesulitan Membaca</span>
+                                        <x-icon name="chevron-right" size="size-4" class="accessibility-arrow" />
+                                    </div>
+
+                                    <div class="accessibility-submenu">
+                                        <button type="button" class="accessibility-option">Font Mudah Dibaca</button>
+                                        <button type="button" class="accessibility-option">Jarak Antar Teks</button>
+                                        <button type="button" class="accessibility-option">Garis Bawah Tautan</button>
+                                    </div>
+                                </div>
+
+                                {{-- KETERBATASAN MOTORIK --}}
+                                <div class="accessibility-category">
+                                    <div class="accessibility-category-trigger">
+                                        <x-icon name="users" size="size-4" />
+                                        <span>Keterbatasan Motorik</span>
+                                        <x-icon name="chevron-right" size="size-4" class="accessibility-arrow" />
+                                    </div>
+
+                                    <div class="accessibility-submenu">
+                                        <button type="button" class="accessibility-option">Navigasi Keyboard</button>
+                                        <button type="button" class="accessibility-option">Kurangi Animasi</button>
+                                    </div>
+                                </div>
+
+                                <div class="accessibility-divider"></div>
+
+                                {{-- RESET --}}
+                                <button type="button" class="accessibility-reset">
+                                    <x-icon name="rotate-ccw" size="size-4" />
+                                    Reset Semua Pengaturan
+                                </button>
+
+                            </div>
+                        </div>
+
+                        <form method="POST" action="{{ route('logout') }}" class="border-t border-gray-100 pt-1">
+                            @csrf
+                            <button type="submit" class="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm text-gray-700 hover:bg-gray-50">
+                                <x-icon name="logout" size="size-4" /> Logout
+                            </button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </header>
+
+        <main class="mx-auto w-full max-w-[1600px] px-4 pb-8 pt-6 sm:px-6 lg:px-8">
+            {{ $slot }}
+        </main>
+    </div>
+    @stack('scripts')
+</body>
+</html>
+
+========== MIGRATIONS SETTINGS ==========
+
+--- 2026_11_28_000001_create_tbl_pengaturan_aplikasi_table.php ---
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    public function up(): void
+    {
+        Schema::create('tbl_pengaturan_aplikasi', function (Blueprint $table) {
+            $table->id('id_pengaturan');
+            $table->string('kunci', 150)->unique();
+            $table->json('nilai')->nullable();
+            $table->timestamps();
+        });
+    }
+
+    public function down(): void
+    {
+        Schema::dropIfExists('tbl_pengaturan_aplikasi');
+    }
+};
+
+========== MIGRATION STATUS ==========
+
+  Migration name .................................................................................................................... Batch / Status  
+  0001_01_01_000000_create_users_table ..................................................................................................... [1] Ran  
+  0001_01_01_000001_create_cache_table ..................................................................................................... [1] Ran  
+  0001_01_01_000002_create_jobs_table ...................................................................................................... [1] Ran  
+  2025_01_01_000001_create_tbl_departemen_table ............................................................................................ [1] Ran  
+  2025_01_01_000002_create_tbl_karyawan_table .............................................................................................. [1] Ran  
+  2025_01_01_000003_create_tbl_dokumen_karyawan_table ...................................................................................... [1] Ran  
+  2025_01_01_000004_create_tbl_absensi_table ............................................................................................... [1] Ran  
+  2025_01_01_000005_create_tbl_tracking_lokasi_table ....................................................................................... [1] Ran  
+  2025_01_01_000006_create_tbl_izin_cuti_table ............................................................................................. [1] Ran  
+  2025_01_01_000007_create_tbl_penggajian_table ............................................................................................ [1] Ran  
+  2025_01_01_000008_create_tbl_notifikasi_table ............................................................................................ [1] Ran  
+  2025_01_01_000009_create_view_laporan .................................................................................................... [1] Ran  
+  2025_01_01_000010_change_status_kepegawaian_on_tbl_karyawan .............................................................................. [1] Ran  
+  2025_01_01_000011_add_terakhir_aktif_to_tbl_pengguna ..................................................................................... [1] Ran  
+  2026_11_05_000001_add_location_tracking_features ......................................................................................... [1] Ran  
+  2026_11_05_000002_create_multiple_location_assignments_table ............................................................................. [1] Ran  
+  2026_11_28_000001_create_tbl_pengaturan_aplikasi_table ................................................................................... [1] Ran  
+  2026_11_28_144017_remove_simulated_location_tracking_data ................................................................................ [1] Ran  
+

@@ -28,7 +28,7 @@ class AttendanceSummary
      */
     public function forDate(Builder $employees, CarbonImmutable $date): array
     {
-        $workingDay = WorkCalendar::isWorkingDay($date);
+        $workingDay = WorkCalendar::isPayableWorkingDay($date);
         $day = $date->toDateString();
 
         // Hanya karyawan aktif (akun aktif & disetujui) yang sudah masuk kerja pada tanggal itu.

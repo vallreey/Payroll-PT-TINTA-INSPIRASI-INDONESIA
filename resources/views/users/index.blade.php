@@ -171,7 +171,7 @@
         {{-- Tabel --}}
         <div class="p-5 sm:p-6">
             <div class="overflow-x-auto rounded-xl border border-gray-100">
-                <table class="w-full min-w-[820px] text-left text-sm">
+                <table class="w-full min-w-205 text-left text-sm">
                     <thead>
                         <tr class="bg-slate-100 text-gray-900">
                             <th scope="col" class="rounded-tl-xl px-3 py-3 font-medium whitespace-nowrap">Employee Name</th>
@@ -190,13 +190,13 @@
                                 <td class="px-3 py-3">
                                     <div class="flex items-center gap-3">
                                         <span class="hidden sm:inline-flex"><x-avatar :name="$u->nama_tampil" :photo="$photo($u)" size="size-10" /></span>
-                                        <span class="block max-w-[150px] truncate whitespace-nowrap text-gray-900" title="{{ $u->nama_tampil }}">
+                                        <span class="block max-w-37.5 truncate whitespace-nowrap text-gray-900" title="{{ $u->nama_tampil }}">
                                             {{ $u->nama_tampil }}
                                             @if ($u->is(auth()->user()))<span class="ml-1 text-[11px] text-gray-400">(Anda)</span>@endif
                                         </span>
                                     </div>
                                 </td>
-                                <td class="max-w-[170px] truncate whitespace-nowrap px-3 py-3 text-gray-700" title="{{ $u->email }}">{{ $u->email }}</td>
+                                <td class="max-w-42.5 truncate whitespace-nowrap px-3 py-3 text-gray-700" title="{{ $u->email }}">{{ $u->email }}</td>
                                 <td class="px-3 py-3">
                                     <span class="inline-flex whitespace-nowrap rounded-md border px-2.5 py-1 text-xs font-medium {{ $roleStyle[$u->role] }}">{{ User::ROLES[$u->role] }}</span>
                                 </td>
