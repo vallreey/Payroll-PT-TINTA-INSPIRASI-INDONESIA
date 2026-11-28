@@ -301,7 +301,7 @@
                 </a>
 
                 <button type="submit"
-                    class="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-cyan-500 to-indigo-700 px-6 text-sm font-medium text-white shadow-card hover:opacity-90">
+                    class="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-linear-to-r from-cyan-500 to-indigo-700 px-6 text-sm font-medium text-white shadow-card hover:opacity-90">
                     <x-icon name="check" size="size-4" />
                     Simpan Perubahan
                 </button>

@@ -22,23 +22,23 @@
         @forelse ($users as $user)
             <article class="rounded-2xl border border-gray-200 bg-white p-4 shadow-card sm:p-5">
                 <div class="min-w-0">
-                    <h2 class="break-words font-semibold text-gray-900">{{ $user->name }}</h2>
+                    <h2 class="wrap-break-word font-semibold text-gray-900">{{ $user->name }}</h2>
                     <p class="mt-1 break-all text-sm text-gray-600">{{ $user->email }}</p>
                 </div>
 
                 <dl class="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 border-t border-gray-100 pt-3 text-sm">
                     <div class="min-w-0">
                         <dt class="text-xs text-gray-500">NIK</dt>
-                        <dd class="mt-0.5 break-words text-gray-800">{{ $user->employee->nik ?? '-' }}</dd>
+                        <dd class="mt-0.5 wrap-break-word text-gray-800">{{ $user->employee->nik ?? '-' }}</dd>
                     </div>
                     <div class="min-w-0">
                         <dt class="text-xs text-gray-500">Tanggal daftar</dt>
-                        <dd class="mt-0.5 break-words text-gray-800">{{ $user->created_at->format('d M Y H:i') }}</dd>
+                        <dd class="mt-0.5 wrap-break-word text-gray-800">{{ $user->created_at->format('d M Y H:i') }}</dd>
                     </div>
                     @if ($status !== 'pending')
                         <div class="col-span-2 min-w-0">
                             <dt class="text-xs text-gray-500">Diproses oleh</dt>
-                            <dd class="mt-0.5 break-words text-gray-800">
+                            <dd class="mt-0.5 wrap-break-word text-gray-800">
                                 {{ $user->approvedBy?->name ?? '-' }}
                                 @if ($user->approved_at)
                                     <span class="block text-xs text-gray-500">{{ $user->approved_at->format('d M Y H:i') }}</span>
@@ -78,7 +78,7 @@
 
     {{-- Tabel untuk layar desktop --}}
     <div class="mt-6 hidden overflow-x-auto rounded-2xl border border-gray-200 bg-white xl:block">
-        <table class="w-full min-w-[900px] text-left text-sm">
+        <table class="w-full min-w-225 text-left text-sm">
             <thead class="bg-gray-50 text-gray-500 uppercase text-xs">
                 <tr>
                     <th scope="col" class="px-5 py-3">Nama</th>

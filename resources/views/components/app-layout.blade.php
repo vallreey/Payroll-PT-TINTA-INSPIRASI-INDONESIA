@@ -55,7 +55,7 @@
 
     {{-- ================= SIDEBAR ================= --}}
     <aside id="sidebar"
-           class="fixed inset-y-0 left-0 z-40 flex w-[230px] -translate-x-full flex-col bg-white shadow-card transition-transform duration-200 lg:translate-x-0"
+           class="fixed inset-y-0 left-0 z-40 flex w-57.5 -translate-x-full flex-col bg-white shadow-card transition-transform duration-200 lg:translate-x-0"
            :class="{ 'translate-x-0!': open, '-translate-x-full!': !open }"
            aria-label="Menu utama">
 
@@ -95,7 +95,7 @@
     </aside>
 
     {{-- ================= KONTEN ================= --}}
-    <div class="transition-[padding] duration-200 lg:pl-[230px]" :class="{ 'lg:pl-0!': !open }">
+    <div class="transition-[padding] duration-200 lg:pl-57.5" :class="{ 'lg:pl-0!': !open }">
         <header class="mx-auto flex w-full max-w-[1600px] items-start justify-between gap-4 px-4 pt-4 sm:px-6 lg:px-8">
             <div class="flex min-w-0 items-start gap-4">
                 <button type="button" @click="open = !open"

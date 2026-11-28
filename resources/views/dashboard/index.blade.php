@@ -23,7 +23,7 @@
 <x-app-layout title="Dashboard">
 
     <x-slot:heading>
-        <h1 class="break-words text-sm font-semibold text-gray-900 sm:text-xl lg:text-2xl">Selamat {{ $greeting }}, {{ $user->nama_tampil }} <span aria-hidden="true">👋</span></h1>
+        <h1 class="wrap-break-words text-sm font-semibold text-gray-900 sm:text-xl lg:text-2xl">Selamat {{ $greeting }}, {{ $user->nama_tampil }} <span aria-hidden="true">👋</span></h1>
         <p class="mt-0.5 text-[10px] text-gray-700 sm:text-xs">Hari ini {{ $dateLabel }}.</p>
     </x-slot:heading>
 
@@ -106,7 +106,7 @@
             </ul>
 
             <div class="mt-3 overflow-x-auto rounded-2xl border border-gray-100 sm:mt-5">
-                <table class="w-full min-w-[280px] text-left text-xs sm:min-w-[320px] sm:text-sm">
+                <table class="w-full min-w-70 text-left text-xs sm:min-w-[320px] sm:text-sm">
                     <thead>
                         <tr class="bg-slate-100 text-gray-900">
                             <th scope="col" class="rounded-tl-2xl px-2 py-3 text-[10px] font-medium whitespace-nowrap text-slate-400 sm:px-4 sm:text-sm sm:text-gray-900">Employee Name</th>
@@ -272,7 +272,7 @@
                             @foreach (['all' => 'All', 'cuti' => 'Cuti', 'izin' => 'Izin', 'sakit' => 'Sakit'] as $key => $label)
                                 <button type="button" @click="filter = '{{ $key }}'"
                                         :aria-pressed="(filter === '{{ $key }}').toString()"
-                                        :class="filter === '{{ $key }}' ? 'bg-gradient-to-r from-cyan-500 to-indigo-700 text-white' : 'text-gray-800 hover:bg-sky-200'"
+                                        :class="filter === '{{ $key }}' ? 'bg-linear-to-r from-cyan-500 to-indigo-700 text-white' : 'text-gray-800 hover:bg-sky-200'"
                                         class="rounded-[10px] px-3.5 py-1.5 font-normal focus-visible:outline-2 focus-visible:outline-blue-500">{{ $label }}</button>
                             @endforeach
                         </div>
