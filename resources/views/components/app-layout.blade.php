@@ -94,9 +94,9 @@
         <header class="flex items-start justify-between gap-4 px-4 pt-4 sm:px-6 lg:px-8">
             <div class="flex min-w-0 items-start gap-4">
                 <button type="button" @click="open = !open"
-                        :aria-expanded="open.toString()" aria-controls="sidebar" aria-label="Tampilkan atau sembunyikan menu"
-                        class="flex size-10 shrink-0 items-center justify-center rounded-lg bg-white text-blue-600 shadow-card focus-visible:outline-2 focus-visible:outline-blue-500">
-                    <x-icon name="panel" />
+                        :aria-expanded="open.toString()" :aria-label="open ? 'Sembunyikan menu' : 'Tampilkan menu'" aria-controls="sidebar"
+                        class="flex size-11 shrink-0 items-center justify-center rounded-lg bg-white text-blue-600 shadow-card focus-visible:outline-2 focus-visible:outline-blue-500">
+                    <x-icon name="menu" />
                 </button>
                 <div class="min-w-0 flex-1 pt-1">{{ $heading ?? '' }}</div>
             </div>
@@ -104,12 +104,12 @@
             <div class="flex shrink-0 items-center gap-3">
                 @if ($hasRoute('notifications.index'))
                     <a href="{{ route('notifications.index') }}" aria-label="Notifikasi"
-                       class="flex size-10 items-center justify-center rounded-full border border-blue-400 bg-white text-gray-800 hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-blue-500">
+                       class="flex size-11 items-center justify-center rounded-full border border-blue-400 bg-white text-gray-800 hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-blue-500">
                         <x-icon name="bell" />
                     </a>
                 @else
                     <span aria-disabled="true" title="Notifikasi belum tersedia"
-                          class="flex size-10 cursor-not-allowed items-center justify-center rounded-full border border-blue-200 bg-white text-gray-400">
+                          class="flex size-11 cursor-not-allowed items-center justify-center rounded-full border border-blue-200 bg-white text-gray-400">
                         <x-icon name="bell" />
                     </span>
                 @endif
@@ -118,7 +118,7 @@
                 <div class="relative" x-data="{ menu: false }" @keydown.escape="menu = false" @click.outside="menu = false">
                     <button type="button" @click="menu = !menu" :aria-expanded="menu.toString()" aria-haspopup="true" aria-label="Menu akun"
                             class="block rounded-full border border-blue-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500">
-                        <x-avatar :name="$user->nama_tampil" :photo="$userPhoto" size="size-10" />
+                        <x-avatar :name="$user->nama_tampil" :photo="$userPhoto" size="size-11" />
                     </button>
                     <div x-cloak x-show="menu" x-transition
                          class="absolute right-0 z-20 mt-2 w-56 rounded-xl bg-white p-2 shadow-lg ring-1 ring-gray-100">
