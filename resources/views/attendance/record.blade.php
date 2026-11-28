@@ -107,7 +107,7 @@
 
                         <div x-show="loc === 'ok'" x-cloak class="mt-4">
                             <div id="attendance-location-map" role="application" aria-label="Peta lokasi absensi OpenStreetMap"
-                                 class="overflow-hidden rounded-xl border border-gray-100"></div>
+                                 class="relative z-0 isolate overflow-hidden rounded-xl border border-gray-100"></div>
                             <p x-show="mapError" x-text="mapError" role="status" class="mt-2 text-xs text-amber-700"></p>
                             <div class="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-gray-500">
                                 <span class="break-all">Koordinat: <span x-text="lat"></span>, <span x-text="lng"></span></span>
