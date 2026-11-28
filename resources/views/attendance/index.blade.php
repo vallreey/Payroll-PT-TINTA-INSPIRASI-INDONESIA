@@ -4,6 +4,27 @@
     $has = fn (string $name) => RouteFacade::has($name);
     $time = fn (?string $t) => $t ? substr(str_replace(':', '.', $t), 0, 5) : '-';
     $query = request()->query();
+    $validCoordinates = static fn (mixed $latitude, mixed $longitude): bool => is_numeric($latitude)
+        && is_numeric($longitude)
+        && (float) $latitude >= -90
+        && (float) $latitude <= 90
+        && (float) $longitude >= -180
+        && (float) $longitude <= 180;
+    $openStreetMapLocation = static function (mixed $latitude, mixed $longitude) use ($validCoordinates): ?array {
+        if (! $validCoordinates($latitude, $longitude)) {
+            return null;
+        }
+
+        $latitude = number_format((float) $latitude, 7, '.', '');
+        $longitude = number_format((float) $longitude, 7, '.', '');
+
+        return [
+            'latitude' => $latitude,
+            'longitude' => $longitude,
+            'link' => 'https://www.openstreetmap.org/?mlat='.$latitude.'&mlon='.$longitude.'#map=17/'.$latitude.'/'.$longitude,
+            'coordinates' => $latitude.', '.$longitude,
+        ];
+    };
 
     $statusBadge = [
         'hadir' => ['On-Time', 'border-green-500 bg-green-50 text-green-600'],
@@ -22,6 +43,20 @@
     $dateValue = $filters['date']?->toDateString() ?? '';
     $showDateColumn = $filters['date'] === null;
 @endphp
+
+@if ($rows->isNotEmpty())
+    @push('styles')
+        <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+              integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+        <style>
+            .attendance-evidence-map { height: 224px; }
+        </style>
+    @endpush
+    @push('scripts')
+        <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+                integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+    @endpush
+@endif
 
 <x-app-layout title="Absensi">
 
@@ -98,7 +133,68 @@
     @endif
 
     {{-- ================= PERSETUJUAN ABSENSI ================= --}}
-    <section class="{{ $summary ? 'mt-6' : '' }} min-w-0 rounded-2xl bg-white p-5 shadow-card sm:p-6" aria-labelledby="approval-heading">
+    <section x-data="{
+                 evidenceOpen: false,
+                 evidence: null,
+                 evidenceMaps: [],
+                 mapError: '',
+                 openEvidence(detail) {
+                     this.clearEvidenceMaps();
+                     this.evidence = detail;
+                     this.evidenceOpen = true;
+                     this.$nextTick(() => this.initializeEvidenceMaps());
+                 },
+                 closeEvidence() {
+                     this.evidenceOpen = false;
+                     this.clearEvidenceMaps();
+                     this.evidence = null;
+                 },
+                 clearEvidenceMaps() {
+                     this.evidenceMaps.forEach((map) => map.remove());
+                     this.evidenceMaps = [];
+                     this.mapError = '';
+                 },
+                 initializeEvidenceMaps() {
+                     if (!window.L) {
+                         this.mapError = 'Peta OpenStreetMap tidak dapat dimuat.';
+                         return;
+                     }
+
+                     ['checkIn', 'checkOut'].forEach((key) => {
+                         const location = this.evidence?.[key];
+                         const element = this.$refs[key + 'Map'];
+                         if (!location?.latitude || !location?.longitude || !element) {
+                             return;
+                         }
+
+                         const point = [Number(location.latitude), Number(location.longitude)];
+                         if (!point.every(Number.isFinite) || Math.abs(point[0]) > 90 || Math.abs(point[1]) > 180) {
+                             this.mapError = 'Koordinat lokasi tidak valid.';
+                             return;
+                         }
+
+                         try {
+                             const map = window.L.map(element, {
+                                 scrollWheelZoom: false,
+                                 attributionControl: false,
+                             }).setView(point, 16);
+                             window.L.control.attribution({ prefix: false }).addTo(map);
+                             window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                                 maxZoom: 19,
+                                 attribution: '&copy; <a href=&quot;https://www.openstreetmap.org/copyright&quot;>OpenStreetMap contributors</a>',
+                             }).addTo(map);
+                             window.L.marker(point).addTo(map);
+                             this.evidenceMaps.push(map);
+                             window.setTimeout(() => map.invalidateSize({ pan: false }), 150);
+                         } catch (error) {
+                             this.mapError = 'Peta OpenStreetMap gagal ditampilkan.';
+                         }
+                     });
+                 },
+             }"
+             @attendance-evidence-open.window="openEvidence($event.detail)"
+             @keydown.escape.window="closeEvidence()"
+             class="{{ $summary ? 'mt-6' : '' }} min-w-0 rounded-2xl bg-white p-5 shadow-card sm:p-6" aria-labelledby="approval-heading">
         <h2 id="approval-heading" class="text-base font-semibold text-gray-900">{{ $isManager ? 'Persetujuan Absensi' : 'Riwayat Absensi' }}</h2>
 
         <form method="GET" action="{{ route('attendance.index') }}" role="search" class="mt-5 flex flex-wrap items-center gap-3">
@@ -165,7 +261,7 @@
                         <th scope="col" class="px-4 py-3 font-medium whitespace-nowrap">Divisi</th>
                         <th scope="col" class="px-4 py-3 text-center font-medium whitespace-nowrap">Check-in</th>
                         <th scope="col" class="px-4 py-3 text-center font-medium whitespace-nowrap">Check-out</th>
-                        <th scope="col" class="px-4 py-3 text-center font-medium whitespace-nowrap">Evidance</th>
+                        <th scope="col" class="px-4 py-3 text-center font-medium whitespace-nowrap">Evidence</th>
                         <th scope="col" class="px-4 py-3 text-center font-medium whitespace-nowrap">Status</th>
                         <th scope="col" class="rounded-tr-xl px-4 py-3 text-center font-medium whitespace-nowrap">Other</th>
                     </tr>
@@ -175,6 +271,30 @@
                         @php
                             $badge = $statusBadge[$a->status] ?? $statusBadge['hadir'];
                             $nama = $a->employee?->nama_lengkap ?? '-';
+                            $checkInMap = $openStreetMapLocation($a->lat_masuk, $a->long_masuk);
+                            $checkOutMap = $openStreetMapLocation($a->lat_keluar, $a->long_keluar);
+                            $evidence = [
+                                'employeeName' => $nama,
+                                'date' => \Carbon\CarbonImmutable::parse($a->tanggal)->locale('id')->translatedFormat('j F Y'),
+                                'checkIn' => [
+                                    'time' => $a->jam_masuk ? $time($a->jam_masuk) : null,
+                                    'photo' => $a->foto_masuk ? route('attendance.photo', [$a, 'masuk']) : null,
+                                    'latitude' => $checkInMap['latitude'] ?? null,
+                                    'longitude' => $checkInMap['longitude'] ?? null,
+                                    'mapLink' => $checkInMap['link'] ?? null,
+                                    'coordinates' => $checkInMap['coordinates'] ?? null,
+                                ],
+                                'checkOut' => [
+                                    'hasDetails' => (bool) ($a->foto_keluar || $a->jam_keluar || $checkOutMap),
+                                    'time' => $a->jam_keluar ? $time($a->jam_keluar) : null,
+                                    'photo' => $a->foto_keluar ? route('attendance.photo', [$a, 'keluar']) : null,
+                                    'latitude' => $checkOutMap['latitude'] ?? null,
+                                    'longitude' => $checkOutMap['longitude'] ?? null,
+                                    'mapLink' => $checkOutMap['link'] ?? null,
+                                    'coordinates' => $checkOutMap['coordinates'] ?? null,
+                                ],
+                            ];
+                            $hasEvidence = $a->foto_masuk || $checkInMap || $a->foto_keluar || $a->jam_keluar || $checkOutMap;
                         @endphp
                         <tr>
                             <td data-label="Karyawan" class="px-4 py-3">
@@ -191,15 +311,16 @@
                             <td data-label="Divisi" class="whitespace-nowrap px-4 py-3 text-gray-700">{{ $a->employee?->department?->nama_departemen ?? '-' }}</td>
                             <td data-label="Check-in" class="whitespace-nowrap px-4 py-3 text-center tabular-nums text-gray-900">{{ $time($a->jam_masuk) }}</td>
                             <td data-label="Check-out" class="whitespace-nowrap px-4 py-3 text-center tabular-nums text-gray-900">{{ $time($a->jam_keluar) }}</td>
-                            <td data-label="Bukti" class="whitespace-nowrap px-4 py-3 text-center text-xs">
-                                <span class="inline-flex items-center gap-3">
-                                    <a href="{{ route('attendance.photo', [$a, 'masuk']) }}" target="_blank" rel="noopener" class="text-blue-600 hover:underline">Img 1</a>
-                                    @if ($a->foto_keluar)
-                                        <a href="{{ route('attendance.photo', [$a, 'keluar']) }}" target="_blank" rel="noopener" class="text-blue-600 hover:underline">Img 2</a>
-                                    @endif
-                                    <a href="https://www.google.com/maps?q={{ $a->lat_masuk }},{{ $a->long_masuk }}" target="_blank" rel="noopener noreferrer"
-                                       aria-label="Lihat lokasi check-in di peta" class="text-gray-500 hover:text-blue-600"><x-icon name="pin" size="size-4" /></a>
-                                </span>
+                            <td data-label="Bukti" class="px-4 py-3 text-center text-xs">
+                                @if ($hasEvidence)
+                                    <button type="button"
+                                            @click="$dispatch('attendance-evidence-open', @js($evidence))"
+                                            class="inline-flex min-h-10 items-center justify-center rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 font-medium text-blue-700 hover:bg-blue-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600">
+                                        Lihat detail
+                                    </button>
+                                @else
+                                    <span class="text-gray-400">Tidak tersedia</span>
+                                @endif
                             </td>
                             <td data-label="Status" class="px-4 py-3 text-center">
                                 <span class="inline-flex whitespace-nowrap rounded-md border px-3 py-1 text-xs font-medium {{ $badge[1] }}">{{ $badge[0] }}</span>
@@ -255,6 +376,115 @@
                     @endforelse
                 </tbody>
             </table>
+        </div>
+
+        <div x-cloak x-show="evidenceOpen" x-transition.opacity
+             class="fixed inset-0 z-[60] flex items-center justify-center bg-gray-900/50 p-3 sm:p-5"
+             role="dialog" aria-modal="true" aria-labelledby="attendance-evidence-title"
+             @click.self="closeEvidence()">
+            <div x-show="evidenceOpen" class="max-h-[92vh] w-full max-w-4xl overflow-y-auto rounded-2xl bg-white shadow-xl">
+                <template x-if="evidence">
+                    <div>
+                        <header class="sticky top-0 z-10 flex items-center justify-between gap-4 border-b border-gray-100 bg-white px-4 py-4 sm:px-6">
+                            <div>
+                                <h2 id="attendance-evidence-title" class="text-base font-semibold text-gray-900">Detail bukti kehadiran</h2>
+                                <p class="mt-1 text-xs text-gray-500">
+                                    <span x-text="evidence.employeeName"></span>
+                                    <span aria-hidden="true">·</span>
+                                    <span x-text="evidence.date"></span>
+                                </p>
+                            </div>
+                            <button type="button" @click="closeEvidence()" aria-label="Tutup detail bukti"
+                                    class="flex size-10 shrink-0 items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100 hover:text-gray-900 focus-visible:outline-2 focus-visible:outline-blue-600">
+                                <x-icon name="x" size="size-5" />
+                            </button>
+                        </header>
+
+                        <div class="space-y-5 p-4 sm:p-6">
+                            <p x-show="mapError" x-text="mapError" role="status" class="text-xs text-amber-700"></p>
+
+                            <section class="rounded-xl border border-gray-200 p-4" aria-labelledby="attendance-checkin-evidence">
+                                <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
+                                    <h3 id="attendance-checkin-evidence" class="font-semibold text-gray-900">Check-in</h3>
+                                    <p class="text-sm text-gray-600">
+                                        Waktu:
+                                        <span class="font-medium text-gray-900" x-text="evidence.checkIn.time || 'Tidak tersedia'"></span>
+                                    </p>
+                                </div>
+                                <div class="grid gap-4 md:grid-cols-2">
+                                    <div>
+                                        <h4 class="mb-2 text-sm font-medium text-gray-700">Foto bukti</h4>
+                                        <template x-if="evidence.checkIn.photo">
+                                            <img :src="evidence.checkIn.photo" alt="Foto bukti check-in"
+                                                 class="max-h-72 w-full rounded-lg bg-gray-50 object-contain">
+                                        </template>
+                                        <template x-if="!evidence.checkIn.photo">
+                                            <p class="rounded-lg bg-gray-50 p-4 text-sm text-gray-500">Foto check-in tidak tersedia.</p>
+                                        </template>
+                                    </div>
+                                    <div>
+                                        <h4 class="mb-2 text-sm font-medium text-gray-700">Lokasi</h4>
+                                        <template x-if="evidence.checkIn.latitude !== null">
+                                            <div>
+                                                <div x-ref="checkInMap" role="application" aria-label="Peta OpenStreetMap lokasi check-in"
+                                                     class="attendance-evidence-map w-full overflow-hidden rounded-lg border border-gray-200"></div>
+                                                <div class="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-gray-500">
+                                                    <span x-text="evidence.checkIn.coordinates"></span>
+                                                    <a :href="evidence.checkIn.mapLink" target="_blank" rel="noopener noreferrer"
+                                                       class="font-medium text-blue-700 hover:underline">Buka di OpenStreetMap</a>
+                                                </div>
+                                            </div>
+                                        </template>
+                                        <template x-if="evidence.checkIn.latitude === null">
+                                            <p class="rounded-lg bg-gray-50 p-4 text-sm text-gray-500">Lokasi check-in tidak tersedia.</p>
+                                        </template>
+                                    </div>
+                                </div>
+                            </section>
+
+                            <section x-show="evidence.checkOut.hasDetails" class="rounded-xl border border-gray-200 p-4"
+                                     aria-labelledby="attendance-checkout-evidence">
+                                <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
+                                    <h3 id="attendance-checkout-evidence" class="font-semibold text-gray-900">Check-out</h3>
+                                    <p class="text-sm text-gray-600">
+                                        Waktu:
+                                        <span class="font-medium text-gray-900" x-text="evidence.checkOut.time || 'Tidak tersedia'"></span>
+                                    </p>
+                                </div>
+                                <div class="grid gap-4 md:grid-cols-2">
+                                    <div>
+                                        <h4 class="mb-2 text-sm font-medium text-gray-700">Foto bukti</h4>
+                                        <template x-if="evidence.checkOut.photo">
+                                            <img :src="evidence.checkOut.photo" alt="Foto bukti check-out"
+                                                 class="max-h-72 w-full rounded-lg bg-gray-50 object-contain">
+                                        </template>
+                                        <template x-if="!evidence.checkOut.photo">
+                                            <p class="rounded-lg bg-gray-50 p-4 text-sm text-gray-500">Foto check-out tidak tersedia.</p>
+                                        </template>
+                                    </div>
+                                    <div>
+                                        <h4 class="mb-2 text-sm font-medium text-gray-700">Lokasi</h4>
+                                        <template x-if="evidence.checkOut.latitude !== null">
+                                            <div>
+                                                <div x-ref="checkOutMap" role="application" aria-label="Peta OpenStreetMap lokasi check-out"
+                                                     class="attendance-evidence-map w-full overflow-hidden rounded-lg border border-gray-200"></div>
+                                                <div class="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-gray-500">
+                                                    <span x-text="evidence.checkOut.coordinates"></span>
+                                                    <a :href="evidence.checkOut.mapLink" target="_blank" rel="noopener noreferrer"
+                                                       class="font-medium text-blue-700 hover:underline">Buka di OpenStreetMap</a>
+                                                </div>
+                                            </div>
+                                        </template>
+                                        <template x-if="evidence.checkOut.latitude === null">
+                                            <p class="rounded-lg bg-gray-50 p-4 text-sm text-gray-500">Lokasi check-out tidak tersedia.</p>
+                                        </template>
+                                    </div>
+                                </div>
+                            </section>
+                        </div>
+                    </div>
+                </template>
+            </div>
         </div>
     </section>
 

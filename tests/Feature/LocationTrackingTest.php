@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\LocationAssignment;
 use App\Models\LocationPlace;
 use App\Models\LocationTracking;
+use App\Models\Notifikasi;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Schema;
@@ -89,6 +90,38 @@ class LocationTrackingTest extends TestCase
             ->getJson(route('tracking.data'))
             ->assertOk()
             ->assertJsonFragment(['name' => 'Nia Lapangan', 'status' => 'recent']);
+    }
+
+    public function test_entering_an_assigned_location_geofence_notifies_its_assigner_once(): void
+    {
+        $manager = $this->makeEmployee('hrd');
+        $employee = $this->makeEmployee('karyawan', ['nama_lengkap' => 'Nia Lapangan']);
+        $assignment = LocationAssignment::create([
+            'id_karyawan' => $employee->id_karyawan,
+            'nama_lokasi' => 'Gudang Utama',
+            'latitude' => -7.4243,
+            'longitude' => 109.2302,
+            'id_pemberi_tugas' => $manager->user->id_pengguna,
+        ]);
+
+        $this->actingAs($employee->user)
+            ->postJson(route('tracking.position'), ['latitude' => -7.4300, 'longitude' => 109.2302])
+            ->assertCreated();
+
+        $this->postJson(route('tracking.position'), ['latitude' => -7.4243, 'longitude' => 109.2302])
+            ->assertCreated();
+        $this->postJson(route('tracking.position'), ['latitude' => -7.4243, 'longitude' => 109.2302])
+            ->assertCreated();
+
+        $notification = Notifikasi::query()
+            ->where('id_pengguna', $manager->user->id_pengguna)
+            ->where('tipe', 'tracking')
+            ->firstOrFail();
+
+        $this->assertSame('Karyawan tiba di lokasi tujuan', $notification->judul);
+        $this->assertStringContainsString('Nia Lapangan', $notification->pesan);
+        $this->assertStringContainsString($assignment->nama_lokasi, $notification->pesan);
+        $this->assertSame(1, Notifikasi::where('id_pengguna', $manager->user->id_pengguna)->where('tipe', 'tracking')->count());
     }
 
     public function test_employees_cannot_write_other_employees_locations_or_manage_destinations(): void

@@ -179,7 +179,7 @@
                             <select id="notification-type" name="tipe" @change="$el.form.requestSubmit()"
                                     class="w-full appearance-none rounded-md border border-gray-300 bg-white py-2.5 pl-3 pr-9 text-xs text-gray-500 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500">
                                 <option value="">Filter</option>
-                                @foreach (['izin' => 'Izin', 'cuti' => 'Cuti', 'absensi' => 'Absensi', 'gaji' => 'Gaji'] as $value => $label)
+                                @foreach (['izin' => 'Izin', 'cuti' => 'Cuti', 'absensi' => 'Absensi', 'gaji' => 'Gaji', 'tracking' => 'Lokasi'] as $value => $label)
                                     <option value="{{ $value }}" @selected($tipe === $value)>{{ $label }}</option>
                                 @endforeach
                             </select>

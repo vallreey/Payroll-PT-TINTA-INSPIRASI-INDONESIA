@@ -20,9 +20,7 @@ class LeaveService
 {
     public const DISK = 'local';
 
-    public function __construct(private ApprovalService $approvals, private NotificationService $notifications)
-    {
-    }
+    public function __construct(private ApprovalService $approvals, private NotificationService $notifications) {}
 
     /** Kode tampilan, mis. C-012 / I-004 / S-001. */
     public static function code(LeaveRequest $leave): string
@@ -216,6 +214,7 @@ class LeaveService
             'Pengajuan '.strtolower($label).' baru',
             "{$employee->nama_lengkap} mengajukan {$label} ({$range}). Menunggu persetujuan Anda.",
             $leave->jenis === 'cuti' ? 'cuti' : 'izin',
+            route('leaves.index', [], false),
         );
     }
 
@@ -233,7 +232,13 @@ class LeaveService
             $message .= ' Catatan: '.trim($note);
         }
 
-        $this->notifications->send($owner, ucfirst($label).' '.$kata, $message, $leave->jenis === 'cuti' ? 'cuti' : 'izin');
+        $this->notifications->send(
+            $owner,
+            ucfirst($label).' '.$kata,
+            $message,
+            $leave->jenis === 'cuti' ? 'cuti' : 'izin',
+            route('leaves.index', [], false),
+        );
     }
 
     private function rangeText(LeaveRequest $leave): string

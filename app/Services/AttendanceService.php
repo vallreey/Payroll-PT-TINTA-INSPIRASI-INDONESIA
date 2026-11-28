@@ -28,9 +28,7 @@ class AttendanceService
 {
     public const DISK = 'local'; // privat: foto hanya bisa dibuka lewat route yang memeriksa hak akses
 
-    public function __construct(private ApprovalService $approvals, private NotificationService $notifications)
-    {
-    }
+    public function __construct(private ApprovalService $approvals, private NotificationService $notifications) {}
 
     public function today(Employee $employee, ?CarbonImmutable $now = null): ?Attendance
     {
@@ -162,6 +160,7 @@ class AttendanceService
             'Absensi menunggu persetujuan',
             "{$employee->nama_lengkap} check-in pukul ".substr($attendance->jam_masuk, 0, 5)." ({$status}).",
             'absensi',
+            route('attendance.index', [], false),
         );
     }
 }
