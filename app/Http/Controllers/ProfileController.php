@@ -2,12 +2,13 @@
 
 namespace App\Http\Controllers;
 
-use Illuminate\Http\Request;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
 use Illuminate\View\View;
+use RuntimeException;
 
 class ProfileController extends Controller
 {
@@ -51,18 +52,22 @@ class ProfileController extends Controller
         $user->username = $validated['username'] ?? null;
         $user->email = $validated['email'];
 
-        // Upload foto profil baru
+        $previousPhoto = $user->foto_profil;
+
         if ($request->hasFile('foto_profil')) {
             $newPhoto = $request->file('foto_profil')->store('profile', 'public');
-
-            if ($user->foto_profil) {
-                Storage::disk('public')->delete($user->foto_profil);
+            if ($newPhoto === false) {
+                throw new RuntimeException('Foto profil gagal disimpan.');
             }
 
             $user->foto_profil = $newPhoto;
         }
 
         $user->save();
+
+        if ($previousPhoto && $previousPhoto !== $user->foto_profil) {
+            Storage::disk('public')->delete($previousPhoto);
+        }
 
         // Informasi pribadi hanya diperbarui jika memiliki data karyawan
         if ($user->employee) {

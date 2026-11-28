@@ -19,6 +19,7 @@
         'Atasan langsung' => $employee->supervisor?->nama_lengkap,
         'Status kepegawaian' => Employee::STATUS_KEPEGAWAIAN[$employee->status_kepegawaian] ?? null,
         'Tanggal masuk' => $employee->tanggal_masuk?->locale('id')->translatedFormat('j F Y'),
+        'Kuota tahunan khusus' => $employee->kuota_cuti_tahunan === null ? 'Mengikuti default sistem' : $employee->kuota_cuti_tahunan.' hari',
         'Sisa cuti tahunan' => $employee->sisa_cuti.' hari',
     ];
 @endphp

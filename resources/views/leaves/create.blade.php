@@ -1,5 +1,6 @@
 @php
-    $jenisOptions = ['cuti' => 'Cuti', 'izin' => 'Izin', 'sakit' => 'Sakit'];
+    $jenisOptions = $types->pluck('nama', 'kode')->all();
+    $defaultJenis = old('jenis', $types->first()?->kode ?? '');
     $input = 'h-11 w-full rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-800 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500';
 @endphp
 
@@ -15,7 +16,7 @@
     @endif
 
     <form method="POST" action="{{ route('leaves.store') }}" enctype="multipart/form-data" novalidate
-          x-data="{ jenis: @js(old('jenis', 'cuti')), subJenis: @js($subJenis) }"
+          x-data="{ jenis: @js($defaultJenis), subJenis: @js(old('sub_jenis', '')), subOptions: @js($subJenis) }"
           class="max-w-2xl rounded-2xl bg-white p-5 shadow-card sm:p-6">
         @csrf
 
@@ -28,17 +29,21 @@
 
         <div class="grid gap-5 sm:grid-cols-2">
             <x-field name="jenis" label="Jenis pengajuan" :required="true">
-                <select id="jenis" name="jenis" x-model="jenis" class="{{ $input }}">
+                <select id="jenis" name="jenis" x-model="jenis"
+                        @change="$nextTick(() => { if (!(subOptions[jenis] || []).includes(subJenis)) subJenis = '' })"
+                        class="{{ $input }}">
+                    <option value="" disabled>Pilih jenis pengajuan</option>
                     @foreach ($jenisOptions as $value => $label)
-                        <option value="{{ $value }}">{{ $label }}</option>
+                        <option value="{{ $value }}" @selected($defaultJenis === $value)>{{ $label }}</option>
                     @endforeach
                 </select>
             </x-field>
 
-            <x-field name="sub_jenis" label="Kategori" :required="true">
-                <select id="sub_jenis" name="sub_jenis" class="{{ $input }}">
-                    <template x-for="option in subJenis[jenis]" :key="option">
-                        <option :value="option" :selected="option === @js(old('sub_jenis'))" x-text="option"></option>
+            <x-field name="sub_jenis" label="Kategori" hint="Wajib diisi jika diatur wajib untuk jenis pengajuan ini.">
+                <select id="sub_jenis" name="sub_jenis" x-model="subJenis" class="{{ $input }}">
+                    <option value="">Tanpa kategori</option>
+                    <template x-for="option in (subOptions[jenis] || [])" :key="option">
+                        <option :value="option" x-text="option"></option>
                     </template>
                 </select>
             </x-field>
@@ -57,7 +62,7 @@
         </x-field>
 
         <x-field name="dokumen" label="Lampiran (opsional)" class="mt-5"
-                 :hint="'JPG, PNG, atau PDF, maksimal '.round(config('payroll.leave.document_max_kb', 4096) / 1024).' MB.'.' Sakit lebih dari '.$sickDocDays.' hari wajib melampirkan surat dokter.'">
+                 :hint="'JPG, PNG, atau PDF, maksimal '.round($documentMaxKb / 1024, 1).' MB. Persyaratan lampiran mengikuti aturan kategori.'">
             <input id="dokumen" type="file" name="dokumen" accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf"
                    class="block w-full text-xs text-gray-700 file:mr-3 file:rounded-lg file:border-0 file:bg-sky-50 file:px-4 file:py-2.5 file:text-xs file:text-sky-800 hover:file:bg-sky-100">
         </x-field>

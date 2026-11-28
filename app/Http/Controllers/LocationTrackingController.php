@@ -7,6 +7,7 @@ use App\Models\LocationAssignment;
 use App\Models\LocationPlace;
 use App\Models\LocationTracking;
 use App\Models\User;
+use App\Services\NotificationService;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -18,6 +19,8 @@ use Illuminate\View\View;
 class LocationTrackingController extends Controller
 {
     private const GEOFENCE_RADIUS_METERS = 100;
+
+    public function __construct(private NotificationService $notifications) {}
 
     public function index(Request $request): View
     {
@@ -138,6 +141,10 @@ class LocationTrackingController extends Controller
             'accuracy' => ['nullable', 'numeric', 'min:0', 'max:10000'],
         ]);
 
+        $previousPoint = LocationTracking::query()
+            ->where('id_karyawan', $employee->id_karyawan)
+            ->orderByDesc('id_tracking')
+            ->first();
         $recordedAt = now();
         $point = LocationTracking::create([
             'id_karyawan' => $employee->id_karyawan,
@@ -147,6 +154,8 @@ class LocationTrackingController extends Controller
             'longitude' => $data['longitude'],
             'keterangan' => isset($data['accuracy']) ? 'Akurasi GPS ±'.round($data['accuracy']).' m' : null,
         ]);
+
+        $this->notifyGeofenceArrivals($employee, $previousPoint, $point);
 
         return response()->json(['point' => $this->pointPayload($point)], 201);
     }
@@ -234,6 +243,14 @@ class LocationTrackingController extends Controller
         return response()->json(['place' => $this->placePayload($place)], 201);
     }
 
+    public function deletePlace(Request $request, LocationPlace $place): JsonResponse
+    {
+        $this->authorizeManager($request->user());
+        $place->delete();
+
+        return response()->json(['deleted' => true]);
+    }
+
     public function search(Request $request): JsonResponse
     {
         $data = $request->validate(['q' => ['required', 'string', 'min:2', 'max:120']]);
@@ -289,7 +306,6 @@ class LocationTrackingController extends Controller
             ->get(rtrim(config('services.location.routing_url'), '/')."/route/v1/driving/{$coordinates}", [
                 'overview' => 'full',
                 'geometries' => 'geojson',
-                'steps' => 'false',
             ]);
 
         return response()->json($response->throw()->json());
@@ -390,6 +406,60 @@ class LocationTrackingController extends Controller
             + cos($toRadians($latitudeA)) * cos($toRadians($latitudeB)) * sin($longitudeDelta / 2) ** 2;
 
         return 6_371_000 * 2 * atan2(sqrt($a), sqrt(1 - $a));
+    }
+
+    private function notifyGeofenceArrivals(
+        Employee $employee,
+        ?LocationTracking $previousPoint,
+        LocationTracking $point,
+    ): void {
+        $assignments = LocationAssignment::query()
+            ->where('id_karyawan', $employee->id_karyawan)
+            ->get();
+        if ($assignments->isEmpty()) {
+            return;
+        }
+
+        $recipients = User::query()
+            ->whereIn('id_pengguna', $assignments->pluck('id_pemberi_tugas')->unique())
+            ->get()
+            ->keyBy('id_pengguna');
+
+        foreach ($assignments as $assignment) {
+            $distance = $this->distanceMeters(
+                (float) $assignment->latitude,
+                (float) $assignment->longitude,
+                (float) $point->latitude,
+                (float) $point->longitude,
+            );
+            if ($distance > self::GEOFENCE_RADIUS_METERS) {
+                continue;
+            }
+
+            if ($previousPoint && $this->distanceMeters(
+                (float) $assignment->latitude,
+                (float) $assignment->longitude,
+                (float) $previousPoint->latitude,
+                (float) $previousPoint->longitude,
+            ) <= self::GEOFENCE_RADIUS_METERS) {
+                continue;
+            }
+
+            $recipient = $recipients->get($assignment->id_pemberi_tugas);
+            if (! $recipient
+                || ! $recipient->isApprover()
+                || ! Employee::query()->visibleTo($recipient)->whereKey($employee->getKey())->exists()) {
+                continue;
+            }
+
+            $this->notifications->send(
+                $recipient,
+                'Karyawan tiba di lokasi tujuan',
+                "{$employee->nama_lengkap} memasuki radius ".self::GEOFENCE_RADIUS_METERS." m dari {$assignment->nama_lokasi}.",
+                'tracking',
+                route('tracking.index', ['employee' => $employee->id_karyawan], false),
+            );
+        }
     }
 
     private function placePayload(LocationPlace $place): array

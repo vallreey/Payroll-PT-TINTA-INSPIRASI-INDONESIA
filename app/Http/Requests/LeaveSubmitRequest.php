@@ -2,6 +2,8 @@
 
 namespace App\Http\Requests;
 
+use App\Models\LeaveSetting;
+use App\Models\LeaveType;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -17,15 +19,17 @@ class LeaveSubmitRequest extends FormRequest
     public function rules(): array
     {
         $jenis = (string) $this->input('jenis');
-        $subOptions = config("payroll.leave.sub_jenis.{$jenis}", []);
+        $type = LeaveType::query()->where('kode', $jenis)->where('aktif', true)->first();
+        $categoryOptions = $type?->categories()->active()->pluck('nama')->all() ?? [];
+        $categoryRequired = $type?->kategori_wajib ?? false;
 
         return [
-            'jenis' => ['required', 'in:izin,cuti,sakit'],
-            'sub_jenis' => [$jenis === 'cuti' ? 'required' : 'nullable', 'string', Rule::in($subOptions)],
+            'jenis' => ['required', 'string', 'max:50', Rule::exists('tbl_jenis_izin_cuti', 'kode')->where('aktif', true)],
+            'sub_jenis' => [$categoryRequired ? 'required' : 'nullable', 'string', Rule::in($categoryOptions)],
             'tanggal_mulai' => ['required', 'date_format:Y-m-d'],
             'tanggal_selesai' => ['required', 'date_format:Y-m-d', 'after_or_equal:tanggal_mulai'],
             'alasan' => ['required', 'string', 'min:5', 'max:1000'],
-            'dokumen' => ['nullable', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:'.config('payroll.leave.document_max_kb', 4096)],
+            'dokumen' => ['nullable', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:'.LeaveSetting::current()->ukuran_dokumen_maks_kb],
         ];
     }
 
@@ -34,8 +38,8 @@ class LeaveSubmitRequest extends FormRequest
     {
         return [
             'jenis.required' => 'Pilih jenis pengajuan.',
-            'jenis.in' => 'Jenis pengajuan tidak dikenal.',
-            'sub_jenis.required' => 'Pilih jenis cuti.',
+            'jenis.exists' => 'Jenis pengajuan tidak dikenal atau sudah dinonaktifkan.',
+            'sub_jenis.required' => 'Pilih kategori pengajuan.',
             'sub_jenis.in' => 'Pilihan tidak valid untuk jenis pengajuan ini.',
             'tanggal_mulai.required' => 'Tanggal mulai wajib diisi.',
             'tanggal_mulai.date_format' => 'Format tanggal mulai tidak valid.',

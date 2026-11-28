@@ -146,8 +146,8 @@
         </form>
 
         {{-- Tabel: bisa digeser ke samping di layar sempit --}}
-        <div class="mt-5 overflow-x-auto rounded-xl border border-gray-100">
-            <table class="w-full min-w-[900px] text-left text-sm">
+        <div class="mobile-table-scroll mt-5 overflow-x-auto rounded-xl border border-gray-100">
+            <table class="mobile-card-table w-full min-w-[900px] text-left text-sm">
                 <thead>
                     <tr class="bg-slate-100 text-gray-900">
                         <th scope="col" class="rounded-tl-xl px-4 py-3 font-medium whitespace-nowrap">Employee ID</th>
@@ -162,11 +162,11 @@
                 <tbody class="divide-y divide-gray-200">
                     @forelse ($rows as $e)
                         <tr class="{{ $e->status === 'nonaktif' ? 'bg-gray-50/70 text-gray-500' : '' }}">
-                            <td class="whitespace-nowrap px-4 py-3 text-gray-800">{{ $e->nik }}</td>
+                            <td data-label="Employee ID" class="whitespace-nowrap px-4 py-3 text-gray-800">{{ $e->nik }}</td>
 
-                            <td class="px-4 py-3">
+                            <td data-label="Karyawan" class="px-4 py-3">
                                 <div class="flex items-center gap-3">
-                                    <span class="hidden sm:inline-flex"><x-avatar :name="$e->nama_lengkap" :photo="$e->photo_url" size="size-10" /></span>
+                                    <span class="inline-flex"><x-avatar :name="$e->nama_lengkap" :photo="$e->photo_url" size="size-10" /></span>
                                     <span class="whitespace-nowrap">
                                         <span class="block text-gray-900">{{ $e->nama_lengkap }}</span>
                                         <span class="block text-[11px] text-gray-500">{{ $e->jabatan ?: '-' }}</span>
@@ -174,9 +174,9 @@
                                 </div>
                             </td>
 
-                            <td class="whitespace-nowrap px-4 py-3 text-gray-700">{{ $e->department?->nama_departemen ?? '-' }}</td>
+                            <td data-label="Divisi" class="whitespace-nowrap px-4 py-3 text-gray-700">{{ $e->department?->nama_departemen ?? '-' }}</td>
 
-                            <td class="px-4 py-3 text-center">
+                            <td data-label="Gender" class="px-4 py-3 text-center">
                                 @if ($e->jenis_kelamin)
                                     <span class="inline-flex rounded-md px-3 py-1 text-xs font-medium {{ $genderStyle[$e->jenis_kelamin][1] }}">{{ Employee::GENDER[$e->jenis_kelamin] }}</span>
                                 @else
@@ -185,7 +185,7 @@
                             </td>
 
                             {{-- Lokasi: tautan ke pelacakan; menu aktif otomatis saat halamannya tersedia --}}
-                            <td class="whitespace-nowrap px-4 py-3 text-center text-xs">
+                            <td data-label="Lokasi" class="whitespace-nowrap px-4 py-3 text-center text-xs">
                                 @if ($has('tracking.index'))
                                     <a href="{{ route('tracking.index', ['employee' => $e->id_karyawan]) }}" class="text-blue-600 hover:underline">Track..</a>
                                 @else
@@ -193,14 +193,14 @@
                                 @endif
                             </td>
 
-                            <td class="px-4 py-3 text-center">
+                            <td data-label="Status" class="px-4 py-3 text-center">
                                 <span class="inline-flex whitespace-nowrap rounded-md px-3 py-1 text-xs font-medium {{ $e->status === 'nonaktif' ? 'bg-gray-200 text-gray-600' : $statusStyle[$e->status_kepegawaian][1] }}">
                                     {{ $e->status === 'nonaktif' ? 'Nonaktif' : Employee::STATUS_KEPEGAWAIAN[$e->status_kepegawaian] }}
                                 </span>
                             </td>
 
                             {{-- Aksi per baris --}}
-                            <td class="px-4 py-3 text-center">
+                            <td data-label="Aksi" class="px-4 py-3 text-center">
                                 <x-row-menu>
                                     <a href="{{ route('employees.show', $e) }}" class="flex items-center gap-2 rounded-lg px-3 py-2 text-xs text-gray-700 hover:bg-gray-50">
                                         <x-icon name="eye" size="size-4" /> Lihat detail

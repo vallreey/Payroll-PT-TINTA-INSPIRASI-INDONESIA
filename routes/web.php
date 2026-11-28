@@ -7,7 +7,9 @@ use App\Http\Controllers\Auth\RegisteredEmployeeController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\EmployeeController;
 use App\Http\Controllers\LeaveController;
+use App\Http\Controllers\LeaveSettingsController;
 use App\Http\Controllers\LocationTrackingController;
+use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\PayrollController;
 use App\Http\Controllers\UserController;
 use App\Http\Middleware\EnsureAccountIsActive;
@@ -45,6 +47,10 @@ Route::middleware(['auth', EnsureAccountIsActive::class])->group(function () {
 
     // Dashboard — tampilan menyesuaikan role (lihat DashboardController)
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
+    Route::get('/notifications', [NotificationController::class, 'index'])
+        ->middleware('throttle:60,1')->name('notifications.index');
+    Route::get('/notifications/{notification}/open', [NotificationController::class, 'open'])
+        ->whereNumber('notification')->name('notifications.open');
 
     // ---------- Absensi ----------
     // Pemantauan & persetujuan (web). URL lama /attendance tetap hidup sebagai alamat yang sama.
@@ -87,6 +93,8 @@ Route::middleware(['auth', EnsureAccountIsActive::class])->group(function () {
     Route::delete('/tracking-lokasi/assignment/{assignment}', [LocationTrackingController::class, 'deleteAssignment'])
         ->whereNumber('assignment')->name('tracking.assignment.delete');
     Route::post('/tracking-lokasi/places', [LocationTrackingController::class, 'storePlace'])->name('tracking.places.store');
+    Route::delete('/tracking-lokasi/places/{place}', [LocationTrackingController::class, 'deletePlace'])
+        ->whereNumber('place')->name('tracking.places.destroy');
     Route::get('/tracking-lokasi/search', [LocationTrackingController::class, 'search'])
         ->middleware('throttle:60,1')->name('tracking.search');
     Route::get('/tracking-lokasi/reverse', [LocationTrackingController::class, 'reverse'])
@@ -155,6 +163,22 @@ Route::middleware(['auth', EnsureAccountIsActive::class])->group(function () {
 
     Route::put('/settings/kalender-libur', [SettingsController::class, 'updateHolidays'])
         ->name('settings.holidays.update');
+
+    // ---------- Pengaturan Izin & Cuti (Super Admin/HRD) ----------
+    Route::middleware('role:super_admin,hrd')->prefix('/settings/izin-cuti')->name('settings.leaves.')->group(function () {
+        Route::get('/', [LeaveSettingsController::class, 'index'])->name('index');
+        Route::put('/', [LeaveSettingsController::class, 'update'])->name('update');
+        Route::post('/quotas/roles', [LeaveSettingsController::class, 'storeRoleQuota'])->name('quotas.roles.store');
+        Route::delete('/quotas/roles/{role}', [LeaveSettingsController::class, 'deleteRoleQuota'])->name('quotas.roles.destroy');
+        Route::post('/quotas/employees', [LeaveSettingsController::class, 'storeEmployeeQuota'])->name('quotas.employees.store');
+        Route::delete('/quotas/employees/{employee}', [LeaveSettingsController::class, 'deleteEmployeeQuota'])->name('quotas.employees.destroy');
+        Route::post('/types', [LeaveSettingsController::class, 'storeType'])->name('types.store');
+        Route::patch('/types/{type}', [LeaveSettingsController::class, 'updateType'])->name('types.update');
+        Route::delete('/types/{type}', [LeaveSettingsController::class, 'deleteType'])->name('types.destroy');
+        Route::put('/types/{type}/categories', [LeaveSettingsController::class, 'updateCategories'])->name('categories.batch');
+        Route::post('/types/{type}/categories', [LeaveSettingsController::class, 'storeCategory'])->name('categories.store');
+        Route::patch('/categories/{category}', [LeaveSettingsController::class, 'updateCategory'])->name('categories.update');
+    });
 
     // ---------- Izin & Cuti ----------
     // Karyawan mengajukan; atasan/HRD/Direktur/Super Admin menyetujui atau menolak (LeaveService).
