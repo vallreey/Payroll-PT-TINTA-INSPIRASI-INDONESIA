@@ -12,33 +12,34 @@ use Illuminate\Support\Str;
  */
 class UserFactory extends Factory
 {
-    /** Password yang sedang dipakai factory. */
+    /**
+     * The current password being used by the factory.
+     */
     protected static ?string $password;
 
+    /**
+     * Define the model's default state.
+     *
+     * @return array<string, mixed>
+     */
     public function definition(): array
     {
         return [
-            'username' => fake()->unique()->userName(),
+            'name' => fake()->name(),
             'email' => fake()->unique()->safeEmail(),
             'email_verified_at' => now(),
             'password' => static::$password ??= Hash::make('password'),
-            // Nilai bawaan database ditulis eksplisit agar model di memori langsung lengkap
-            'role' => 'karyawan',
-            'status' => 'aktif',
-            'status_persetujuan' => 'pending',
             'remember_token' => Str::random(10),
         ];
     }
 
-    /** Akun yang sudah disetujui Super Admin dan boleh login. */
-    public function approved(): static
-    {
-        return $this->state(fn () => ['status_persetujuan' => 'approved']);
-    }
-
-    /** Akun yang belum diverifikasi email. */
+    /**
+     * Indicate that the model's email address should be unverified.
+     */
     public function unverified(): static
     {
-        return $this->state(fn () => ['email_verified_at' => null]);
+        return $this->state(fn (array $attributes) => [
+            'email_verified_at' => null,
+        ]);
     }
 }
