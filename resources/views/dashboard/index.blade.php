@@ -119,7 +119,7 @@
                             <tr>
                                 <td class="px-2 py-3 sm:px-4">
                                     <div class="flex items-center gap-3">
-                                        <span class="hidden sm:inline-flex"><x-avatar :name="$row['name']" :photo="$row['photo']" size="size-10" /></span>
+                                        <span class="inline-flex"><x-avatar :name="$row['name']" :photo="$row['photo']" size="size-10" /></span>
                                         <span class="font-normal text-gray-900">{{ $row['name'] }}</span>
                                     </div>
                                 </td>

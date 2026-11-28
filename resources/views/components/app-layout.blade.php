@@ -34,7 +34,7 @@
 <html lang="id">
 <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>{{ $title }} - PT. Tinta Inspirasi Indonesia</title>
     @stack('styles')
@@ -53,7 +53,7 @@
 
     {{-- ================= SIDEBAR ================= --}}
     <aside id="sidebar"
-           class="fixed inset-y-0 left-0 z-40 flex w-[230px] -translate-x-full flex-col bg-white shadow-card transition-transform duration-200 lg:translate-x-0"
+           class="mobile-safe-sidebar fixed inset-y-0 left-0 z-40 flex w-[230px] -translate-x-full flex-col bg-white shadow-card transition-transform duration-200 lg:translate-x-0"
            :class="{ 'translate-x-0!': open, '-translate-x-full!': !open }"
            aria-label="Menu utama">
 
@@ -91,7 +91,7 @@
 
     {{-- ================= KONTEN ================= --}}
     <div class="transition-[padding] duration-200 lg:pl-[230px]" :class="{ 'lg:pl-0!': !open }">
-        <header class="mx-auto flex w-full max-w-[1600px] items-start justify-between gap-4 px-4 pt-4 sm:px-6 lg:px-8">
+        <header class="mobile-safe-header sticky top-0 z-20 mx-auto flex w-full max-w-[1600px] items-start justify-between gap-4 border-b border-gray-200 bg-white/95 px-4 pb-3 pt-4 backdrop-blur-sm sm:px-6 lg:px-8">
             <div class="flex min-w-0 items-start gap-4">
                 <button type="button" @click="open = !open"
                         :aria-expanded="open.toString()" :aria-label="open ? 'Sembunyikan menu' : 'Tampilkan menu'" aria-controls="sidebar"
@@ -140,10 +140,35 @@
             </div>
         </header>
 
-        <main class="mx-auto w-full max-w-[1600px] px-4 pb-8 pt-6 sm:px-6 lg:px-8">
+        <main class="mx-auto w-full max-w-[1600px] px-4 pb-24 pt-5 sm:px-6 sm:pt-6 lg:px-8 lg:pb-8">
             {{ $slot }}
         </main>
     </div>
+
+    <nav aria-label="Navigasi cepat" class="mobile-bottom-nav fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 border-t border-gray-200 bg-white/95 px-2 pt-2 shadow-[0_-4px_16px_rgb(15_23_42_/_0.06)] backdrop-blur lg:hidden">
+        @foreach ([
+            ['label' => 'Beranda', 'icon' => 'dashboard', 'route' => 'dashboard'],
+            ['label' => 'Absensi', 'icon' => 'attendance', 'route' => 'attendance.index'],
+            ['label' => 'Gaji', 'icon' => 'payroll', 'route' => 'payroll.index'],
+            ['label' => 'Izin/Cuti', 'icon' => 'leave', 'route' => 'leaves.index'],
+        ] as $item)
+            @php
+                $active = request()->routeIs($item['route']);
+            @endphp
+            <a href="{{ route($item['route']) }}"
+               @if ($active) aria-current="page" @endif
+               @click="if (window.innerWidth < 1024) open = false"
+               class="flex min-h-12 flex-col items-center justify-center gap-1 rounded-xl text-[10px] font-medium {{ $active ? 'bg-blue-50 text-blue-700' : 'text-gray-500 hover:bg-gray-50' }}">
+                <x-icon :name="$item['icon']" size="size-5" />
+                <span>{{ $item['label'] }}</span>
+            </a>
+        @endforeach
+        <button type="button" @click="open = true" aria-controls="sidebar" :aria-expanded="open.toString()"
+                class="flex min-h-12 flex-col items-center justify-center gap-1 rounded-xl text-[10px] font-medium text-gray-500 hover:bg-gray-50">
+            <x-icon name="menu" size="size-5" />
+            <span>Menu</span>
+        </button>
+    </nav>
     @stack('scripts')
 </body>
 </html>

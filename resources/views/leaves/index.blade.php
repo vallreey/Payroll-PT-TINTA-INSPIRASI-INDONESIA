@@ -95,8 +95,8 @@
             </a>
         </form>
 
-        <div class="mt-5 overflow-x-auto rounded-xl border border-gray-100">
-            <table class="w-full min-w-[860px] text-left text-sm">
+        <div class="mobile-table-scroll mt-5 overflow-x-auto rounded-xl border border-gray-100">
+            <table class="mobile-card-table w-full min-w-[860px] text-left text-sm">
                 <thead>
                     <tr class="bg-slate-100 text-gray-900">
                         <th scope="col" class="rounded-tl-xl px-4 py-3 font-medium whitespace-nowrap">Employee Name</th>
@@ -133,27 +133,27 @@
                             ];
                         @endphp
                         <tr>
-                            <td class="px-4 py-3">
+                            <td data-label="Karyawan" class="px-4 py-3">
                                 <div class="flex items-center gap-3">
-                                    <span class="hidden sm:inline-flex"><x-avatar :name="$nama" :photo="$leave->employee?->photo_url" size="size-10" /></span>
+                                    <span class="inline-flex"><x-avatar :name="$nama" :photo="$leave->employee?->photo_url" size="size-10" /></span>
                                     <span class="whitespace-nowrap">
                                         <span class="block text-gray-900">{{ $nama }}</span>
                                         <span class="block text-[11px] text-gray-500">{{ $leave->employee?->department?->nama_departemen ?? '-' }}</span>
                                     </span>
                                 </div>
                             </td>
-                            <td class="whitespace-nowrap px-4 py-3 tabular-nums text-gray-700">{{ LeaveService::code($leave) }}</td>
-                            <td class="whitespace-nowrap px-4 py-3 tabular-nums text-gray-900">{{ $leave->tanggal_mulai->format('d/m/Y') }}</td>
-                            <td class="whitespace-nowrap px-4 py-3 tabular-nums text-gray-900">{{ $leave->tanggal_selesai->format('d/m/Y') }}</td>
-                            <td class="whitespace-nowrap px-4 py-3 text-center text-xs">
+                            <td data-label="Kode" class="whitespace-nowrap px-4 py-3 tabular-nums text-gray-700">{{ LeaveService::code($leave) }}</td>
+                            <td data-label="Mulai" class="whitespace-nowrap px-4 py-3 tabular-nums text-gray-900">{{ $leave->tanggal_mulai->format('d/m/Y') }}</td>
+                            <td data-label="Selesai" class="whitespace-nowrap px-4 py-3 tabular-nums text-gray-900">{{ $leave->tanggal_selesai->format('d/m/Y') }}</td>
+                            <td data-label="Lampiran" class="whitespace-nowrap px-4 py-3 text-center text-xs">
                                 @if ($leave->dokumen)
                                     <a href="{{ route('leaves.document', $leave) }}" target="_blank" rel="noopener" class="text-blue-600 hover:underline">Lampiran</a>
                                 @else
                                     <span class="text-gray-400">-</span>
                                 @endif
                             </td>
-                            <td class="whitespace-nowrap px-4 py-3 text-center text-xs text-gray-900">{{ LeaveService::jenisLabel($leave) }}</td>
-                            <td class="px-4 py-3 text-center">
+                            <td data-label="Jenis" class="whitespace-nowrap px-4 py-3 text-center text-xs text-gray-900">{{ LeaveService::jenisLabel($leave) }}</td>
+                            <td data-label="Aksi" class="px-4 py-3 text-center">
                                 <x-row-menu>
                                     <button type="button" @click="detail = @js($payload); open = false"
                                             class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-xs text-gray-800 hover:bg-gray-50">
