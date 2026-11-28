@@ -1,7 +1,7 @@
 <?php
 
 /**
- * Aturan penggajian dan izin/cuti. Semua angka bisa diubah lewat .env tanpa mengubah kode.
+ * Default awal aturan penggajian dan izin/cuti. Kebijakan izin/cuti dikelola di basis data setelah migrasi.
  */
 return [
 
@@ -38,6 +38,7 @@ return [
     |--------------------------------------------------------------------------
     | Izin & Cuti
     |--------------------------------------------------------------------------
+    | Nilai pada bagian leave menjadi nilai awal yang dimigrasikan ke database.
     */
     'leave' => [
         // Pilihan sub-jenis per jenis pengajuan.

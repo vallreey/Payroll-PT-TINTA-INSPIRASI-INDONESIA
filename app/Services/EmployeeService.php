@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Employee;
+use App\Models\LeaveSetting;
 use App\Models\User;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -18,7 +19,7 @@ class EmployeeService
     // Kolom tbl_karyawan yang boleh diisi dari form (kolom lain tidak pernah diambil dari request)
     private const FIELDS = [
         'nik', 'nama_lengkap', 'jabatan', 'id_departemen', 'id_atasan', 'tanggal_masuk', 'no_telepon', 'alamat',
-        'jenis_kelamin', 'tanggal_lahir', 'status_kepegawaian', 'gaji_pokok', 'sisa_cuti',
+        'jenis_kelamin', 'tanggal_lahir', 'status_kepegawaian', 'gaji_pokok', 'sisa_cuti', 'kuota_cuti_tahunan',
         'nama_bank', 'no_rekening', 'nama_pemilik_rekening',
     ];
 
@@ -44,9 +45,13 @@ class EmployeeService
                     'approved_at' => now(),
                 ]);
 
+                $annualQuota = $data['kuota_cuti_tahunan'] ?? LeaveSetting::current()->annualQuotaForRole($user->role);
+
                 return Employee::create($this->attributes($data) + [
                     'id_pengguna' => $user->id_pengguna,
                     'dokumen_ktp' => $path,
+                    'sisa_cuti' => $data['sisa_cuti'] ?? $annualQuota,
+                    'tahun_kuota_cuti' => now()->year,
                 ]);
             });
         } catch (Throwable $e) {

@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Employee;
+use App\Models\LeaveSetting;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -57,6 +58,25 @@ class EmployeeManageTest extends TestCase
         // Karyawan baru langsung bisa login
         auth()->logout();
         $this->post('/login', ['email' => 'dewi@example.com', 'password' => 'rahasia123'])->assertRedirect(route('dashboard'));
+    }
+
+    public function test_new_employee_form_uses_the_selected_role_quota_when_balance_is_blank(): void
+    {
+        $admin = $this->makeEmployee('super_admin');
+        LeaveSetting::current()->update([
+            'kuota_tahunan_default' => 18,
+            'kuota_berdasarkan_role' => ['supervisor' => 16],
+        ]);
+
+        $this->actingAs($admin->user)->get(route('employees.create'))->assertOk();
+        $this->actingAs($admin->user)->post(route('employees.store'), $this->payload([
+            'nik' => 'ROLE-QUOTA-1',
+            'email' => 'role-quota@example.com',
+            'role' => 'supervisor',
+            'sisa_cuti' => null,
+        ]))->assertRedirect();
+
+        $this->assertSame(16, Employee::query()->where('nik', 'ROLE-QUOTA-1')->firstOrFail()->sisa_cuti);
     }
 
     public function test_role_can_only_be_chosen_by_super_admin(): void

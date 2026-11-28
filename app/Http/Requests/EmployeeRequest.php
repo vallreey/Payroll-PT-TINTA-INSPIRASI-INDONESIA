@@ -45,6 +45,7 @@ class EmployeeRequest extends FormRequest
             'tanggal_masuk' => ['nullable', 'date'],
             'status_kepegawaian' => ['required', Rule::in(array_keys(Employee::STATUS_KEPEGAWAIAN))],
             'sisa_cuti' => ['nullable', 'integer', 'min:0', 'max:365'],
+            'kuota_cuti_tahunan' => ['nullable', 'integer', 'min:0', 'max:365'],
             'gaji_pokok' => ['nullable', 'numeric', 'min:0', 'max:9999999999999'],
             'nama_bank' => ['nullable', 'string', 'max:100'],
             'no_rekening' => ['nullable', 'string', 'max:50', 'regex:/^[0-9\-\s]+$/'],

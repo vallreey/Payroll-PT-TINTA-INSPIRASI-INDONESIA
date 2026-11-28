@@ -141,8 +141,11 @@
                 <x-field name="tanggal_masuk" label="Tanggal masuk">
                     <input id="tanggal_masuk" name="tanggal_masuk" type="date" value="{{ $val('tanggal_masuk') instanceof \Carbon\CarbonInterface ? $val('tanggal_masuk')->toDateString() : $val('tanggal_masuk') }}" class="{{ $input }}">
                 </x-field>
-                <x-field name="sisa_cuti" label="Sisa cuti tahunan (hari)">
-                    <input id="sisa_cuti" name="sisa_cuti" type="number" min="0" max="365" value="{{ $val('sisa_cuti', 12) }}" class="{{ $input }}">
+                <x-field name="kuota_cuti_tahunan" label="Kuota tahunan khusus (opsional)" hint="Kosongkan untuk mengikuti kuota role; jika tidak diatur, kuota default sistem {{ $defaultLeaveQuota }} hari. Berlaku saat reset tahunan.">
+                    <input id="kuota_cuti_tahunan" name="kuota_cuti_tahunan" type="number" min="0" max="365" value="{{ $val('kuota_cuti_tahunan') }}" class="{{ $input }}">
+                </x-field>
+                <x-field name="sisa_cuti" label="Sisa cuti saat ini (hari)" :hint="$editing ? null : 'Kosongkan agar saldo awal mengikuti kuota efektif individu, role, atau default.'">
+                    <input id="sisa_cuti" name="sisa_cuti" type="number" min="0" max="365" value="{{ $val('sisa_cuti') }}" class="{{ $input }}">
                 </x-field>
             </div>
         </section>

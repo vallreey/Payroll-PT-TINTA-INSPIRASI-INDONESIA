@@ -36,6 +36,8 @@ class Employee extends Model
         'status_kepegawaian',
         'gaji_pokok',
         'sisa_cuti',
+        'kuota_cuti_tahunan',
+        'tahun_kuota_cuti',
         'status',
         'dokumen_ktp',
         'nama_bank',
@@ -50,6 +52,8 @@ class Employee extends Model
             'tanggal_masuk' => 'date',
             'gaji_pokok' => 'decimal:2',
             'sisa_cuti' => 'integer',
+            'kuota_cuti_tahunan' => 'integer',
+            'tahun_kuota_cuti' => 'integer',
         ];
     }
 

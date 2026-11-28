@@ -7,6 +7,7 @@ use App\Http\Controllers\Auth\RegisteredEmployeeController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\EmployeeController;
 use App\Http\Controllers\LeaveController;
+use App\Http\Controllers\LeaveSettingsController;
 use App\Http\Controllers\LocationTrackingController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\PayrollController;
@@ -106,6 +107,22 @@ Route::middleware(['auth', EnsureAccountIsActive::class])->group(function () {
     Route::patch('/users/{user}/status', [UserController::class, 'status'])->name('users.status');
     Route::patch('/users/{user}/setujui', [UserController::class, 'approve'])->name('users.approve');
     Route::patch('/users/{user}/tolak', [UserController::class, 'reject'])->name('users.reject');
+
+    // ---------- Pengaturan Izin & Cuti (Super Admin/HRD) ----------
+    Route::middleware('role:super_admin,hrd')->prefix('/settings/izin-cuti')->name('settings.leaves.')->group(function () {
+        Route::get('/', [LeaveSettingsController::class, 'index'])->name('index');
+        Route::put('/', [LeaveSettingsController::class, 'update'])->name('update');
+        Route::post('/quotas/roles', [LeaveSettingsController::class, 'storeRoleQuota'])->name('quotas.roles.store');
+        Route::delete('/quotas/roles/{role}', [LeaveSettingsController::class, 'deleteRoleQuota'])->name('quotas.roles.destroy');
+        Route::post('/quotas/employees', [LeaveSettingsController::class, 'storeEmployeeQuota'])->name('quotas.employees.store');
+        Route::delete('/quotas/employees/{employee}', [LeaveSettingsController::class, 'deleteEmployeeQuota'])->name('quotas.employees.destroy');
+        Route::post('/types', [LeaveSettingsController::class, 'storeType'])->name('types.store');
+        Route::patch('/types/{type}', [LeaveSettingsController::class, 'updateType'])->name('types.update');
+        Route::delete('/types/{type}', [LeaveSettingsController::class, 'deleteType'])->name('types.destroy');
+        Route::put('/types/{type}/categories', [LeaveSettingsController::class, 'updateCategories'])->name('categories.batch');
+        Route::post('/types/{type}/categories', [LeaveSettingsController::class, 'storeCategory'])->name('categories.store');
+        Route::patch('/categories/{category}', [LeaveSettingsController::class, 'updateCategory'])->name('categories.update');
+    });
 
     // ---------- Izin & Cuti ----------
     // Karyawan mengajukan; atasan/HRD/Direktur/Super Admin menyetujui atau menolak (LeaveService).

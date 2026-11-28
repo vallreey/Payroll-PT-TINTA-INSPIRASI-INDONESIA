@@ -7,6 +7,8 @@ use App\Http\Requests\LeaveRejectRequest;
 use App\Http\Requests\LeaveSubmitRequest;
 use App\Models\Employee;
 use App\Models\LeaveRequest;
+use App\Models\LeaveSetting;
+use App\Models\LeaveType;
 use App\Models\User;
 use App\Services\ApprovalService;
 use App\Services\LeaveService;
@@ -16,6 +18,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
@@ -28,13 +31,9 @@ class LeaveController extends Controller
 {
     private const TABS = ['terbaru' => 'pending', 'disetujui' => 'approved', 'ditolak' => 'rejected'];
 
-    private const JENIS = ['cuti', 'izin', 'sakit'];
-
     private const EXPORT_LIMIT = 5000;
 
-    public function __construct(private LeaveService $leaves)
-    {
-    }
+    public function __construct(private LeaveService $leaves) {}
 
     public function index(Request $request): View
     {
@@ -54,8 +53,10 @@ class LeaveController extends Controller
             'rows' => $rows,
             'canApprove' => $permissions,
             'filters' => $filters,
+            'types' => LeaveType::query()->orderBy('nama')->get(['kode', 'nama']),
             'activeFilters' => collect([$filters['date'], $filters['jenis']])->filter()->count(),
             'canSubmit' => $user->employee !== null,
+            'canManageSettings' => in_array($user->role, ['super_admin', 'hrd'], true),
         ]);
     }
 
@@ -64,12 +65,18 @@ class LeaveController extends Controller
         $employee = $request->user()->employee;
         abort_if($employee === null, 403);
 
+        $types = LeaveType::query()->active()->with([
+            'categories' => fn ($query) => $query->active()->orderBy('nama'),
+        ])->orderBy('nama')->get();
+        $settings = LeaveSetting::current();
+
         return view('leaves.create', [
             'employee' => $employee,
             'available' => $this->leaves->availableQuota($employee),
-            'subJenis' => config('payroll.leave.sub_jenis'),
-            'minDate' => CarbonImmutable::now()->subDays((int) config('payroll.leave.backdate_days', 7))->toDateString(),
-            'sickDocDays' => (int) config('payroll.leave.sick_document_after_days', 1),
+            'types' => $types,
+            'subJenis' => $types->mapWithKeys(fn (LeaveType $type) => [$type->kode => $type->categories->pluck('nama')->all()])->all(),
+            'minDate' => CarbonImmutable::now()->subDays($settings->batas_hari_mundur)->toDateString(),
+            'documentMaxKb' => $settings->ukuran_dokumen_maks_kb,
         ]);
     }
 
@@ -186,7 +193,7 @@ class LeaveController extends Controller
         }
 
         $jenis = $request->query('jenis');
-        $jenis = is_string($jenis) && in_array($jenis, self::JENIS, true) ? $jenis : null;
+        $jenis = is_string($jenis) && LeaveType::query()->where('kode', $jenis)->exists() ? $jenis : null;
 
         return [
             'tab' => $tab,
@@ -199,7 +206,7 @@ class LeaveController extends Controller
     private function query(User $user, array $filters): Builder
     {
         $query = LeaveRequest::query()
-            ->with(['employee.user:id_pengguna,foto_profil', 'employee.department:id_departemen,nama_departemen', 'approver:id_pengguna,username,email', 'approver.employee:id_karyawan,id_pengguna,nama_lengkap'])
+            ->with(['employee.user:id_pengguna,foto_profil', 'employee.department:id_departemen,nama_departemen', 'approver:id_pengguna,username,email', 'approver.employee:id_karyawan,id_pengguna,nama_lengkap', 'type'])
             ->whereIn('tbl_izin_cuti.id_karyawan', Employee::query()->visibleTo($user)->select('tbl_karyawan.id_karyawan'))
             ->where('tbl_izin_cuti.status', self::TABS[$filters['tab']]);
 
@@ -224,7 +231,7 @@ class LeaveController extends Controller
         return ['Kode', 'NIK', 'Nama', 'Divisi', 'Jenis', 'Tanggal mulai', 'Tanggal selesai', 'Total hari', 'Status', 'Alasan', 'Catatan persetujuan'];
     }
 
-    /** @return \Illuminate\Support\Collection<int, list<string|int|null>> */
+    /** @return Collection<int, list<string|int|null>> */
     private function exportRows(User $user, array $filters)
     {
         $status = ['pending' => 'Menunggu', 'approved' => 'Disetujui', 'rejected' => 'Ditolak'];

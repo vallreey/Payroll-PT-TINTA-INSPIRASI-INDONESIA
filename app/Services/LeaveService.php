@@ -4,7 +4,10 @@ namespace App\Services;
 
 use App\Exceptions\LeaveException;
 use App\Models\Employee;
+use App\Models\LeaveCategory;
 use App\Models\LeaveRequest;
+use App\Models\LeaveSetting;
+use App\Models\LeaveType;
 use App\Models\User;
 use App\Support\WorkCalendar;
 use Carbon\CarbonImmutable;
@@ -25,20 +28,23 @@ class LeaveService
     /** Kode tampilan, mis. C-012 / I-004 / S-001. */
     public static function code(LeaveRequest $leave): string
     {
-        $prefix = ['cuti' => 'C', 'izin' => 'I', 'sakit' => 'S'][$leave->jenis] ?? 'X';
+        $prefix = ['cuti' => 'C', 'izin' => 'I', 'sakit' => 'S'][$leave->jenis] ?? strtoupper(substr($leave->jenis, 0, 1));
 
         return $prefix.'-'.str_pad((string) $leave->id_izin, 3, '0', STR_PAD_LEFT);
     }
 
     public static function jenisLabel(LeaveRequest $leave): string
     {
-        return $leave->sub_jenis ?: ['cuti' => 'Cuti', 'izin' => 'Izin', 'sakit' => 'Sakit'][$leave->jenis];
-    }
+        $leave->loadMissing('type');
 
-    /** Apakah sub-jenis ini memotong sisa_cuti saat disetujui. */
-    public static function deductsQuota(string $jenis, ?string $subJenis): bool
-    {
-        return $jenis === 'cuti' && in_array($subJenis, config('payroll.leave.potong_kuota', []), true);
+        $typeLabel = $leave->type?->nama ?: ucfirst($leave->jenis);
+        if ($leave->sub_jenis === null) {
+            return $typeLabel;
+        }
+
+        return in_array($leave->jenis, ['cuti', 'izin', 'sakit'], true)
+            ? $leave->sub_jenis
+            : "{$typeLabel} - {$leave->sub_jenis}";
     }
 
     /** Sisa cuti yang masih bisa diajukan = sisa_cuti dikurangi pengajuan menunggu yang memotong kuota. */
@@ -47,8 +53,7 @@ class LeaveService
         $reserved = (int) LeaveRequest::query()
             ->where('id_karyawan', $employee->id_karyawan)
             ->where('status', 'pending')
-            ->where('jenis', 'cuti')
-            ->whereIn('sub_jenis', config('payroll.leave.potong_kuota', []))
+            ->whereHas('category', fn ($query) => $query->where('potong_kuota', true))
             ->sum('total_hari');
 
         return max(0, (int) $employee->sisa_cuti - $reserved);
@@ -61,6 +66,23 @@ class LeaveService
     {
         $jenis = $data['jenis'];
         $subJenis = $data['sub_jenis'] ?? null;
+        $type = LeaveType::query()->with('categories')
+            ->where('kode', $jenis)
+            ->where('aktif', true)
+            ->first();
+        if (! $type) {
+            throw new LeaveException('Jenis pengajuan sudah tidak tersedia.');
+        }
+
+        $category = $type->categories->first(fn (LeaveCategory $item) => $item->aktif && $item->nama === $subJenis);
+        if ($type->kategori_wajib && ! $category) {
+            throw new LeaveException('Pilih kategori pengajuan yang tersedia.');
+        }
+        if ($subJenis !== null && ! $category) {
+            throw new LeaveException('Kategori pengajuan sudah tidak tersedia.');
+        }
+
+        $settings = LeaveSetting::current();
         $from = CarbonImmutable::parse($data['tanggal_mulai'])->startOfDay();
         $to = CarbonImmutable::parse($data['tanggal_selesai'])->startOfDay();
 
@@ -68,13 +90,13 @@ class LeaveService
             throw new LeaveException('Tanggal selesai tidak boleh sebelum tanggal mulai.');
         }
 
-        $earliest = CarbonImmutable::now()->startOfDay()->subDays((int) config('payroll.leave.backdate_days', 7));
+        $earliest = CarbonImmutable::now()->startOfDay()->subDays($settings->batas_hari_mundur);
         if ($from->lt($earliest)) {
             throw new LeaveException('Tanggal mulai terlalu lampau. Pengajuan hanya bisa berlaku surut '
-                .config('payroll.leave.backdate_days', 7).' hari.');
+                .$settings->batas_hari_mundur.' hari.');
         }
 
-        if ($from->diffInDays($to) + 1 > (int) config('payroll.leave.max_span_days', 90)) {
+        if ($from->diffInDays($to) + 1 > $settings->batas_rentang_hari) {
             throw new LeaveException('Rentang pengajuan terlalu panjang.');
         }
 
@@ -83,15 +105,15 @@ class LeaveService
             throw new LeaveException('Rentang tanggal tidak mencakup hari kerja.');
         }
 
-        if ($jenis === 'sakit' && $document === null
-            && $totalHari > (int) config('payroll.leave.sick_document_after_days', 1)) {
-            throw new LeaveException('Sakit lebih dari '.config('payroll.leave.sick_document_after_days', 1).' hari wajib melampirkan surat dokter.');
+        if ($category?->wajib_dokumen_setelah_hari !== null && $document === null
+            && $totalHari > $category->wajib_dokumen_setelah_hari) {
+            throw new LeaveException($category->nama.' lebih dari '.$category->wajib_dokumen_setelah_hari.' hari wajib melampirkan dokumen.');
         }
 
         $path = $document?->store('izin-cuti/'.$from->format('Y/m'), self::DISK);
 
         try {
-            return DB::transaction(function () use ($employee, $data, $jenis, $subJenis, $from, $to, $totalHari, $path) {
+            return DB::transaction(function () use ($employee, $data, $jenis, $subJenis, $category, $from, $to, $totalHari, $path) {
                 // Kunci baris karyawan agar dua pengajuan bersamaan tidak lolos pengecekan tumpang tindih/kuota.
                 $locked = Employee::query()->whereKey($employee->getKey())->lockForUpdate()->firstOrFail();
 
@@ -105,7 +127,7 @@ class LeaveService
                     throw new LeaveException('Tanggal tersebut bertumpuk dengan pengajuan lain yang masih aktif.');
                 }
 
-                if (self::deductsQuota($jenis, $subJenis) && $totalHari > $this->availableQuota($locked)) {
+                if ($category?->potong_kuota && $totalHari > $this->availableQuota($locked)) {
                     throw new LeaveException('Kuota cuti tidak cukup. Sisa kuota yang bisa diajukan: '.$this->availableQuota($locked).' hari.');
                 }
 
@@ -113,6 +135,7 @@ class LeaveService
                     'id_karyawan' => $locked->id_karyawan,
                     'jenis' => $jenis,
                     'sub_jenis' => $subJenis,
+                    'id_kategori' => $category?->id_kategori,
                     'tanggal_mulai' => $from->toDateString(),
                     'tanggal_selesai' => $to->toDateString(),
                     'total_hari' => $totalHari,
@@ -181,7 +204,11 @@ class LeaveService
                 throw new LeaveException('Pengajuan ini sudah diproses oleh penyetuju lain.');
             }
 
-            if ($decision === 'approved' && self::deductsQuota($leave->jenis, $leave->sub_jenis)) {
+            $category = $leave->category ?? LeaveCategory::query()
+                ->where('nama', $leave->sub_jenis)
+                ->whereHas('type', fn ($query) => $query->where('kode', $leave->jenis))
+                ->first();
+            if ($decision === 'approved' && $category?->potong_kuota) {
                 $employee = Employee::query()->whereKey($leave->id_karyawan)->lockForUpdate()->firstOrFail();
 
                 if ((int) $employee->sisa_cuti < (int) $leave->total_hari) {
