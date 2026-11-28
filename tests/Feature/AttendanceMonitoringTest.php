@@ -195,4 +195,35 @@ class AttendanceMonitoringTest extends TestCase
         auth()->logout();
         $this->get($url)->assertRedirect(route('login'));
     }
+
+    public function test_attendance_evidence_detail_includes_photos_times_and_openstreetmap_locations(): void
+    {
+        $hrd = $this->makeEmployee('hrd');
+        $employee = $this->makeEmployee('karyawan', ['nama_lengkap' => 'Adhi']);
+        $this->makeAttendance($employee, '2026-06-22', '08:40:00', [
+            'foto_keluar' => 'absensi/test/keluar.jpg',
+            'jam_keluar' => '17:05:00',
+            'lat_keluar' => -7.5,
+            'long_keluar' => 109.3,
+        ]);
+
+        $this->actingAs($hrd->user)->get(route('attendance.index'))
+            ->assertOk()
+            ->assertSee('Lihat detail')
+            ->assertDontSee('Img 1', false)
+            ->assertSee('Detail bukti kehadiran')
+            ->assertSee('Check-in')
+            ->assertSee('Check-out')
+            ->assertSee('08.40')
+            ->assertSee('17.05')
+            ->assertSee('openstreetmap.org')
+            ->assertSee('mlat=-7.4243000')
+            ->assertSee('mlat=-7.5000000')
+            ->assertSee('tile.openstreetmap.org')
+            ->assertSee('OpenStreetMap contributors')
+            ->assertDontSee('Report a problem', false)
+            ->assertDontSee('Make a Donation', false)
+            ->assertDontSee('Website and API terms', false)
+            ->assertSee('Buka di OpenStreetMap');
+    }
 }

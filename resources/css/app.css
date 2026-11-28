@@ -5,248 +5,144 @@
     --shadow-card: 0 4px 16px rgb(15 23 42 / 0.08);
 }
 
+html {
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+}
+
 /* Alpine: sembunyikan elemen x-cloak sampai Alpine selesai inisialisasi */
 [x-cloak] {
     display: none !important;
 }
 
-.accessibility-wrapper {
-    position: relative;
+.mobile-bottom-nav {
+    padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
 }
 
-.accessibility-trigger,
-.accessibility-category-trigger {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    padding: 8px 12px;
-    border-radius: 8px;
-    font-size: 14px;
-    color: #374151;
-    cursor: pointer;
-    white-space: nowrap;
+@media (max-width: 1023px) {
+    .mobile-safe-header {
+        padding-top: calc(1rem + env(safe-area-inset-top));
+    }
+
+    .mobile-safe-sidebar {
+        padding-top: env(safe-area-inset-top);
+        padding-bottom: env(safe-area-inset-bottom);
+    }
+
+    main {
+        padding-bottom: calc(6rem + env(safe-area-inset-bottom));
+    }
+
+    main :is(input:not([type="checkbox"]), select, textarea) {
+        font-size: 16px;
+    }
 }
 
-.accessibility-trigger:hover,
-.accessibility-category-trigger:hover {
-    background-color: #f9fafb;
-}
+@media (max-width: 1023px) {
+    main .bg-white.shadow-card {
+        border: 1px solid #e2e8f0;
+        border-radius: 0.75rem;
+        box-shadow: 0 1px 3px rgb(15 23 42 / 0.06);
+    }
 
-.accessibility-trigger span,
-.accessibility-category-trigger span {
-    flex: 1;
-}
+    .mobile-table-scroll {
+        overflow: visible;
+        border: 0;
+        border-radius: 0;
+    }
 
-.accessibility-dropdown {
-    display: none;
-    position: absolute;
-    top: 0;
-    right: 100% !important;
-    left: auto !important;
-    z-index: 100;
-    width: 256px;
-    padding: 8px;
-    border: 1px solid #e5e7eb;
-    border-radius: 12px;
-    background: white;
-    box-shadow: 0 10px 25px rgba(0, 0, 0, 0.1);
-}
+    .mobile-card-table {
+        display: block;
+        width: 100%;
+        min-width: 0 !important;
+        border: 0;
+        border-collapse: separate;
+        border-spacing: 0;
+    }
 
-.accessibility-wrapper:hover > .accessibility-dropdown,
-.accessibility-wrapper:focus-within > .accessibility-dropdown {
-    display: block;
-}
+    .mobile-card-table thead {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+        clip-path: inset(50%);
+    }
 
-.accessibility-category {
-    position: relative;
-}
+    .mobile-card-table tbody {
+        display: grid;
+        gap: 0.75rem;
+    }
 
-.accessibility-submenu {
-    display: none;
-    position: absolute;
-    top: 0;
-    right: 100% !important;
-    left: auto !important;
-    z-index: 101;
-    width: 224px;
-    padding: 8px;
-    border: 1px solid #e5e7eb;
-    border-radius: 12px;
-    background: white;
-    box-shadow: 0 10px 25px rgba(0, 0, 0, 0.1);
-}
+    .mobile-card-table tbody.divide-y > :not(:last-child) {
+        border-bottom-width: 0;
+    }
 
-.accessibility-category:hover > .accessibility-submenu,
-.accessibility-category:focus-within > .accessibility-submenu {
-    display: block;
-}
+    .mobile-card-table tbody tr {
+        display: grid;
+        overflow: hidden;
+        padding: 0.25rem 0.875rem;
+        border: 1px solid #e2e8f0;
+        border-radius: 0.75rem;
+        box-shadow: var(--shadow-card);
+    }
 
-.accessibility-option {
-    display: block;
-    width: 100%;
-    padding: 9px 12px;
-    border-radius: 8px;
-    text-align: left;
-    font-size: 13px;
-    color: #374151;
-}
+    .mobile-card-table tbody td {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 1rem;
+        padding: 0.625rem 0 !important;
+        border-bottom: 1px solid #f1f5f9;
+        text-align: right !important;
+        white-space: normal !important;
+    }
 
-.accessibility-option:hover,
-.accessibility-option:focus-visible {
-    background-color: #f3f4f6;
-    outline: none;
-}
+    .mobile-card-table tbody td::before {
+        flex: 0 0 min(34%, 10rem);
+        color: #64748b;
+        font-size: 0.7rem;
+        font-weight: 500;
+        text-align: left;
+        content: attr(data-label);
+    }
 
-.accessibility-divider {
-    margin: 8px 0;
-    border-top: 1px solid #f3f4f6;
-}
+    .mobile-card-table tbody td[data-label="Karyawan"] {
+        order: -1;
+        justify-content: flex-start;
+        padding-top: 0.75rem !important;
+    }
 
-.accessibility-reset {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    width: 100%;
-    padding: 9px 12px;
-    border-radius: 8px;
-    font-size: 13px;
-    color: #dc2626;
-    text-align: left;
-}
+    .mobile-card-table tbody td[data-label="Karyawan"]::before {
+        display: none;
+    }
 
-.accessibility-reset:hover {
-    background-color: #fef2f2;
-}
+    .mobile-card-table tbody td[data-label="Karyawan"] > div {
+        flex: 1;
+    }
 
+    .mobile-card-table tbody td > * {
+        min-width: 0;
+        max-width: 100%;
+    }
 
-html[data-color-vision="protanopia"] body {
-    filter: url(#a11y-protanopia);
-}
+    .mobile-card-table tbody td * {
+        white-space: normal !important;
+    }
 
-html[data-color-vision="deuteranopia"] body {
-    filter: url(#a11y-deuteranopia);
-}
+    .mobile-card-table tbody td:last-child {
+        border-bottom: 0;
+    }
 
-html[data-color-vision="tritanopia"] body {
-    filter: url(#a11y-tritanopia);
-}
+    .mobile-card-table tbody td[colspan] {
+        display: block;
+        padding: 1.5rem 0.5rem !important;
+        border-bottom: 0;
+        text-align: center !important;
+    }
 
-/* Kontras tinggi */
-html.a11y-high-contrast body {
-    background: #000 !important;
-    color: #fff !important;
-}
-
-html.a11y-high-contrast body * {
-    border-color: #fff !important;
-}
-
-html.a11y-high-contrast body :is(
-    div, section, article, aside, header, footer, main, nav,
-    form, input, select, textarea, button, a
-) {
-    background-color: #000 !important;
-    color: #fff !important;
-}
-
-html.a11y-high-contrast body :is(button, a, input, select, textarea) {
-    outline-color: #ffff00 !important;
-}
-
-html.a11y-high-contrast body a {
-    color: #ffff00 !important;
-}
-
-/* Perbesar tampilan */
-html.a11y-large-text {
-    font-size: 120%;
-}
-
-/* Font yang lebih mudah dibaca */
-html.a11y-readable-font body {
-    font-family: Arial, Verdana, sans-serif !important;
-}
-
-html.a11y-readable-font body * {
-    font-family: Arial, Verdana, sans-serif !important;
-}
-
-/* Jarak antar teks */
-html.a11y-text-spacing body {
-    letter-spacing: 0.06em !important;
-    line-height: 1.8 !important;
-}
-
-html.a11y-text-spacing body p,
-html.a11y-text-spacing body li,
-html.a11y-text-spacing body label {
-    line-height: 1.8 !important;
-    margin-bottom: 0.5em;
-}
-
-/* Garis bawah tautan */
-html.a11y-underline-links body a {
-    text-decoration: underline !important;
-    text-underline-offset: 3px;
-}
-
-/* Navigasi keyboard */
-html.a11y-keyboard-navigation :is(
-    a, button, input, select, textarea, [tabindex]
-):focus-visible {
-    outline: 3px solid #2563eb !important;
-    outline-offset: 4px !important;
-    box-shadow: 0 0 0 5px rgb(37 99 235 / 20%) !important;
-}
-
-/* Bantuan pembaca layar */
-html.a11y-screen-reader :focus-visible {
-    outline: 3px solid #2563eb !important;
-    outline-offset: 4px !important;
-}
-
-/* Kurangi animasi */
-html.a11y-reduce-motion *,
-html.a11y-reduce-motion *::before,
-html.a11y-reduce-motion *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-    scroll-behavior: auto !important;
-}
-
-/* Area pengumuman pembaca layar */
-.accessibility-announcement {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    padding: 0;
-    margin: -1px;
-    overflow: hidden;
-    clip: rect(0, 0, 0, 0);
-    white-space: nowrap;
-    border: 0;
-}
-
-
-/* Tanda centang pengaturan aktif */
-.accessibility-option {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-}
-
-.accessibility-option.is-active {
-    background-color: #eff6ff;
-    color: #2563eb;
-    font-weight: 600;
-}
-
-.accessibility-option.is-active::after {
-    content: '✓';
-    font-size: 15px;
-    font-weight: 700;
-    color: #2563eb;
-    flex-shrink: 0;
+    .mobile-card-table tbody td[colspan]::before {
+        content: none;
+    }
 }

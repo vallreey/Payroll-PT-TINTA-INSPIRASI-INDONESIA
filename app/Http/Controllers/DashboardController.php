@@ -21,7 +21,7 @@ class DashboardController extends Controller
 {
     private const STATUSES = ['on_time', 'late', 'absent', 'leave'];
 
-    private const NOTIFICATION_TYPES = ['izin', 'cuti', 'absensi', 'gaji'];
+    private const NOTIFICATION_TYPES = ['izin', 'cuti', 'absensi', 'gaji', 'tracking'];
 
     private const ROWS = 6;
 

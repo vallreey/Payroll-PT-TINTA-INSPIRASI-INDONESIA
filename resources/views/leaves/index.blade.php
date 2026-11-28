@@ -3,7 +3,7 @@
 
     $query = request()->query();
     $tabs = ['terbaru' => 'Terbaru', 'disetujui' => 'Disetujui', 'ditolak' => 'Ditolak'];
-    $jenisOptions = ['cuti' => 'Cuti', 'izin' => 'Izin', 'sakit' => 'Sakit'];
+    $jenisOptions = $types->pluck('nama', 'kode')->all();
     $stateLabel = ['pending' => ['Menunggu', 'text-amber-600'], 'approved' => ['Disetujui', 'text-green-600'], 'rejected' => ['Ditolak', 'text-red-600']];
     $dateValue = $filters['date']?->toDateString() ?? '';
     $fmt = fn ($d) => $d->locale('id')->translatedFormat('j F Y');
@@ -38,7 +38,15 @@
     <section class="min-w-0 rounded-2xl bg-white p-5 shadow-card sm:p-6" aria-labelledby="leave-heading"
              x-data="{ detail: null, rejectUrl: null, rejectName: '' }"
              @keydown.escape.window="detail = null; rejectUrl = null">
-        <h2 id="leave-heading" class="text-base font-semibold text-gray-900">{{ $isManager ? 'Persetujuan Izin & Cuti' : 'Riwayat Pengajuan' }}</h2>
+        <div class="flex items-center justify-between gap-3">
+            <h2 id="leave-heading" class="text-base font-semibold text-gray-900">{{ $isManager ? 'Persetujuan Izin & Cuti' : 'Riwayat Pengajuan' }}</h2>
+            @if ($canManageSettings)
+                <a href="{{ route('settings.leaves.index') }}" title="Pengaturan izin & cuti" aria-label="Pengaturan izin dan cuti"
+                   class="flex size-10 shrink-0 items-center justify-center rounded-lg border border-gray-200 text-gray-500 hover:bg-gray-50 hover:text-blue-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500">
+                    <x-icon name="settings" size="size-5" />
+                </a>
+            @endif
+        </div>
 
         {{-- Tab status --}}
         <nav class="mt-5 inline-flex rounded-xl bg-sky-50 p-1" aria-label="Status pengajuan">
@@ -95,8 +103,8 @@
             </a>
         </form>
 
-        <div class="mt-5 overflow-x-auto rounded-xl border border-gray-100">
-            <table class="w-full min-w-[860px] text-left text-sm">
+        <div class="mobile-table-scroll mt-5 overflow-x-auto rounded-xl border border-gray-100">
+            <table class="mobile-card-table w-full min-w-[860px] text-left text-sm">
                 <thead>
                     <tr class="bg-slate-100 text-gray-900">
                         <th scope="col" class="rounded-tl-xl px-4 py-3 font-medium whitespace-nowrap">Employee Name</th>
@@ -133,27 +141,27 @@
                             ];
                         @endphp
                         <tr>
-                            <td class="px-4 py-3">
+                            <td data-label="Karyawan" class="px-4 py-3">
                                 <div class="flex items-center gap-3">
-                                    <span class="hidden sm:inline-flex"><x-avatar :name="$nama" :photo="$leave->employee?->photo_url" size="size-10" /></span>
+                                    <span class="inline-flex"><x-avatar :name="$nama" :photo="$leave->employee?->photo_url" size="size-10" /></span>
                                     <span class="whitespace-nowrap">
                                         <span class="block text-gray-900">{{ $nama }}</span>
                                         <span class="block text-[11px] text-gray-500">{{ $leave->employee?->department?->nama_departemen ?? '-' }}</span>
                                     </span>
                                 </div>
                             </td>
-                            <td class="whitespace-nowrap px-4 py-3 tabular-nums text-gray-700">{{ LeaveService::code($leave) }}</td>
-                            <td class="whitespace-nowrap px-4 py-3 tabular-nums text-gray-900">{{ $leave->tanggal_mulai->format('d/m/Y') }}</td>
-                            <td class="whitespace-nowrap px-4 py-3 tabular-nums text-gray-900">{{ $leave->tanggal_selesai->format('d/m/Y') }}</td>
-                            <td class="whitespace-nowrap px-4 py-3 text-center text-xs">
+                            <td data-label="Kode" class="whitespace-nowrap px-4 py-3 tabular-nums text-gray-700">{{ LeaveService::code($leave) }}</td>
+                            <td data-label="Mulai" class="whitespace-nowrap px-4 py-3 tabular-nums text-gray-900">{{ $leave->tanggal_mulai->format('d/m/Y') }}</td>
+                            <td data-label="Selesai" class="whitespace-nowrap px-4 py-3 tabular-nums text-gray-900">{{ $leave->tanggal_selesai->format('d/m/Y') }}</td>
+                            <td data-label="Lampiran" class="whitespace-nowrap px-4 py-3 text-center text-xs">
                                 @if ($leave->dokumen)
                                     <a href="{{ route('leaves.document', $leave) }}" target="_blank" rel="noopener" class="text-blue-600 hover:underline">Lampiran</a>
                                 @else
                                     <span class="text-gray-400">-</span>
                                 @endif
                             </td>
-                            <td class="whitespace-nowrap px-4 py-3 text-center text-xs text-gray-900">{{ LeaveService::jenisLabel($leave) }}</td>
-                            <td class="px-4 py-3 text-center">
+                            <td data-label="Jenis" class="whitespace-nowrap px-4 py-3 text-center text-xs text-gray-900">{{ LeaveService::jenisLabel($leave) }}</td>
+                            <td data-label="Aksi" class="px-4 py-3 text-center">
                                 <x-row-menu>
                                     <button type="button" @click="detail = @js($payload); open = false"
                                             class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-xs text-gray-800 hover:bg-gray-50">

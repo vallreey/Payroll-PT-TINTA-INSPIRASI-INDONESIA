@@ -21,6 +21,7 @@ class Notifikasi extends Model
         'judul',
         'pesan',
         'tipe',
+        'url',
         'is_read',
     ];
 

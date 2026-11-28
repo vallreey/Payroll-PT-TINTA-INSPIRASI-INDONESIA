@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /** Tabel SDD: tbl_izin_cuti */
 class LeaveRequest extends Model
@@ -18,6 +19,7 @@ class LeaveRequest extends Model
         'id_karyawan',
         'jenis',
         'sub_jenis',
+        'id_kategori',
         'tanggal_mulai',
         'tanggal_selesai',
         'total_hari',
@@ -44,6 +46,16 @@ class LeaveRequest extends Model
     public function employee()
     {
         return $this->belongsTo(Employee::class, 'id_karyawan', 'id_karyawan');
+    }
+
+    public function category(): BelongsTo
+    {
+        return $this->belongsTo(LeaveCategory::class, 'id_kategori', 'id_kategori');
+    }
+
+    public function type(): BelongsTo
+    {
+        return $this->belongsTo(LeaveType::class, 'jenis', 'kode');
     }
 
     public function approver()

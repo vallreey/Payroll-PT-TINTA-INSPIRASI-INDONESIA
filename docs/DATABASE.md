@@ -22,6 +22,11 @@ php artisan db:seed --class=PayrollSystemSeeder --force
 php artisan storage:link
 ```
 
+Pengaturan jenis/kategori izin-cuti, kuota default, dan kuota khusus role/karyawan tersimpan di database.
+Prioritas kuota: override individu, override role, lalu default sistem. Reset kuota tahunan dijalankan oleh
+Laravel Scheduler; pada production, pastikan cron menjalankan `php artisan schedule:run` setiap menit.
+Jenis nonaktif disimpan di bagian riwayat, dan perubahan seluruh kategori per jenis dapat disimpan sekaligus.
+
 Aturan: **jangan** `migrate:fresh` / `migrate:rollback` di server berisi data. Perubahan skema berikutnya selalu
 dengan migrasi baru (jangan edit migrasi yang sudah dijalankan di server). Backup dulu dengan `mysqldump`.
 `DashboardDemoSeeder` (data contoh karyawan, absensi, izin/cuti, penggajian, notifikasi) hanya untuk development dan menolak jalan di production.
@@ -33,10 +38,13 @@ Database lokal lama harus dibuat ulang: `php artisan migrate:fresh --seed --seed
 | Tabel (SDD) | PK | Isi |
 |---|---|---|
 | `tbl_pengguna` | `id_pengguna` | akun login: `username`, `email`, `password`, `role`, `status` (aktif/nonaktif), `status_persetujuan`, `foto_profil` |
-| `tbl_karyawan` | `id_karyawan` | data SDM: `nik`, `nama_lengkap`, `jabatan`, `gaji_pokok`, `sisa_cuti`, `status`, `dokumen_ktp`, `id_atasan` |
+| `tbl_karyawan` | `id_karyawan` | data SDM: `nik`, `nama_lengkap`, `jabatan`, `gaji_pokok`, `sisa_cuti`, `kuota_cuti_tahunan`, `tahun_kuota_cuti`, `status`, `dokumen_ktp`, `id_atasan` |
 | `tbl_departemen` | `id_departemen` | `nama_departemen`, `deskripsi` |
 | `tbl_absensi` | `id_absensi` | satu baris per karyawan per hari: `tanggal`, `jam_masuk/keluar`, `foto_*`, `lat_*`, `long_*`, `status`, `status_persetujuan` |
-| `tbl_izin_cuti` | `id_izin` | `jenis` (izin/cuti/sakit), `tanggal_mulai/selesai`, `total_hari`, `alasan`, `status`, `approved_by`, `catatan_approval` |
+| `tbl_izin_cuti` | `id_izin` | `jenis` (kode jenis dinamis), `id_kategori`, `tanggal_mulai/selesai`, `total_hari`, `alasan`, `status`, `approved_by`, `catatan_approval` |
+| `tbl_jenis_izin_cuti` | `id_jenis` | jenis pengajuan yang dapat diaktif/nonaktifkan dan wajib kategori; jenis yang belum dipakai dapat dihapus |
+| `tbl_kategori_izin_cuti` | `id_kategori` | kategori, aturan potong kuota, dan ambang wajib dokumen |
+| `tbl_pengaturan_izin_cuti` | `id_pengaturan` | kuota default dan per role, batas tanggal/rentang pengajuan, dan ukuran lampiran |
 | `tbl_penggajian` | `id_penggajian` | `bulan`, `tahun`, `gaji_pokok`, `tunjangan`, `potongan_absensi`, `pph21`, `bpjs_tk`, `bpjs_kes`, `gaji_bersih`, `status`, `tanggal_bayar` |
 | `tbl_tracking_lokasi` | `id_tracking` | `tanggal`, `waktu`, `latitude`, `longitude`, `keterangan` |
 | `tbl_notifikasi` | `id_notifikasi` | `judul`, `pesan`, `tipe` (izin/cuti/absensi/gaji), `is_read` |
@@ -56,6 +64,8 @@ erDiagram
     tbl_karyawan ||--o{ tbl_absensi : "1 baris per hari"
     tbl_karyawan ||--o{ tbl_tracking_lokasi : jejak
     tbl_karyawan ||--o{ tbl_izin_cuti : mengajukan
+    tbl_jenis_izin_cuti ||--o{ tbl_kategori_izin_cuti : memiliki
+    tbl_kategori_izin_cuti ||--o{ tbl_izin_cuti : dipilih
     tbl_karyawan ||--o{ tbl_penggajian : digaji
     tbl_pengguna ||--o{ tbl_notifikasi : menerima
     tbl_pengguna ||--o{ tbl_absensi : "approved_by"
@@ -82,7 +92,7 @@ erDiagram
 3. **`tbl_absensi`**: `status` = hadir/terlambat/alpha (SDD); `status_persetujuan` ditambah untuk fitur Persetujuan Absensi (SRS).
 4. **Status karyawan `cuti` tidak disimpan** (SDD: aktif/nonaktif/cuti). Diturunkan dari `tbl_izin_cuti` yang disetujui dan mencakup hari ini, agar tidak ada data basi.
 5. **`tbl_penggajian.status`** diperluas dari `draft/approved/paid` dengan `pending_approval` dan `rejected` untuk alur persetujuan SRS. Gaji kotor tidak disimpan (= `gaji_pokok + tunjangan`).
-6. **Tambahan kecil**: `tbl_izin_cuti.sub_jenis` dan `total_hari` (dasar pemotongan `sisa_cuti`, pengganti trigger), `tbl_karyawan.id_atasan`, `jenis_kelamin`, `tanggal_lahir`, `status_kepegawaian`, data rekening.
+6. **Tambahan kecil**: `tbl_izin_cuti.sub_jenis`, `id_kategori`, dan `total_hari` (dasar pemotongan `sisa_cuti`, pengganti trigger), `tbl_karyawan.id_atasan`, `kuota_cuti_tahunan`, `tahun_kuota_cuti`, `jenis_kelamin`, `tanggal_lahir`, `status_kepegawaian`, data rekening.
 7. **Foto karyawan** = `tbl_pengguna.foto_profil` (tidak ada kolom foto kedua).
 8. **Function/Procedure/Trigger SDD tidak dibuat di database** (`hitung_gaji_bersih`, `hitung_pph21`, `generate_penggajian`, `trg_kurangi_cuti`, `trg_notif_izin`): SDD menulis PostgreSQL sedangkan proyek berjalan di MySQL; sintaks beda antar engine dan sulit di-test. SDD §5 sendiri menempatkannya di Service (`PayrollService`, `ApprovalService`, `NotificationService`). Rumus gaji bersih sudah ada di `Payroll::recalculate()`.
 9. **View `v_karyawan_aktif`, `v_slip_gaji`, `v_rekap_absensi`** dibuat (hanya MySQL/MariaDB/PostgreSQL; dilewati di SQLite). Hari izin/cuti/sakit pada rekap dihitung di bulan tanggal mulainya.
@@ -103,8 +113,9 @@ erDiagram
 | `000009` | view laporan (`v_karyawan_aktif`, `v_slip_gaji`, `v_rekap_absensi`) |
 | `000010` | mengganti enum `tbl_karyawan.status_kepegawaian` menjadi `tetap/kontrak/percobaan` |
 | `000011` | menambah `tbl_pengguna.terakhir_aktif` (kolom "Terakhir Aktif" di Manajemen Pengguna) |
+| `2026_11_28_*` | menyimpan jenis/kategori izin-cuti, kebijakan kuota, serta tahun kuota dan kategori pengajuan |
 
-Database hanya berisi tabel SDD (+ `tbl_dokumen_karyawan` dari SRS). Tidak ada tabel dummy.
+Database berisi tabel SDD, tabel pendukung fitur (termasuk pengaturan izin-cuti), dan infrastruktur Laravel. Tidak ada tabel dummy.
 
 ## 7. Belum tercakup (perlu keputusan)
 
