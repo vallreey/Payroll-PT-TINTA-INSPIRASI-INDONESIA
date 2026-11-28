@@ -30,6 +30,31 @@ final class WorkCalendar
         return self::workStart($date)->subMinutes((int) config('attendance.early_minutes', 30));
     }
 
+    /** Hari libur nasional/cuti bersama yang diisi di config/payroll.php (PAYROLL_HOLIDAYS). */
+    public static function isHoliday(CarbonInterface $date): bool
+    {
+        return in_array($date->toDateString(), config('payroll.holidays', []), true);
+    }
+
+    /** Hari kerja yang bukan hari libur. Dipakai untuk total hari izin/cuti dan potongan gaji. */
+    public static function isPayableWorkingDay(CarbonInterface $date): bool
+    {
+        return self::isWorkingDay($date) && ! self::isHoliday($date);
+    }
+
+    /** Jumlah hari kerja (bukan libur) pada rentang tanggal, batas awal dan akhir ikut dihitung. */
+    public static function workingDaysBetween(CarbonInterface $from, CarbonInterface $to): int
+    {
+        $count = 0;
+        for ($day = CarbonImmutable::parse($from->toDateString()); $day->lte($to); $day = $day->addDay()) {
+            if (self::isPayableWorkingDay($day)) {
+                $count++;
+            }
+        }
+
+        return $count;
+    }
+
     private static function at(CarbonInterface $date, string $time): CarbonImmutable
     {
         return CarbonImmutable::parse($date->toDateString())->setTimeFromTimeString($time);
