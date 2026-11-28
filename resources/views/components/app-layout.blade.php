@@ -37,32 +37,50 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>{{ $title }} - PT. Tinta Inspirasi Indonesia</title>
-    <link rel="icon" type="image/png" href="{{ asset('images/logoPT.png') }}">
     @stack('styles')
-    <link rel="preconnect" href="https://fonts.bunny.net">
-    <link href="https://fonts.bunny.net/css?family=poppins:400,500,600,700" rel="stylesheet">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Red+Hat+Mono:wght@400;500&family=Red+Hat+Text:wght@500;600;700&display=swap" rel="stylesheet">
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
-<body class="bg-[#f5f6fb] font-sans text-gray-900 antialiased"
-      x-data="{ open: window.matchMedia('(min-width: 1024px)').matches }"
-      @keydown.escape.window="if (window.innerWidth < 1024) open = false">
+<body class="min-h-dvh bg-[#F4F7FE] font-sans text-[#1A1B23] antialiased"
+      x-data="{ open: window.matchMedia('(min-width: 1024px)').matches, isDesktop: window.matchMedia('(min-width: 1024px)').matches }"
+      @resize.window="isDesktop = window.matchMedia('(min-width: 1024px)').matches; if (isDesktop) open = true"
+      @keydown.escape.window="if (!isDesktop) open = false">
 
     {{-- Overlay (hanya mobile) --}}
-    <div x-cloak x-show="open" x-transition.opacity
-         class="fixed inset-0 z-30 bg-gray-900/40 lg:hidden"
+    <div x-cloak x-show="open && !isDesktop" x-transition.opacity
+         class="fixed inset-0 z-40 bg-[#2E3039]/50 lg:hidden"
          @click="open = false" aria-hidden="true"></div>
 
-    {{-- ================= SIDEBAR ================= --}}
+    {{-- ================= SIDEBAR / DRAWER ================= --}}
     <aside id="sidebar"
-           class="mobile-safe-sidebar fixed inset-y-0 left-0 z-40 flex w-[230px] -translate-x-full flex-col bg-white shadow-card transition-transform duration-200 lg:translate-x-0"
+           :role="!isDesktop && open ? 'dialog' : null"
+           :aria-modal="!isDesktop && open ? 'true' : null"
+           class="mobile-safe-sidebar fixed inset-y-0 left-0 z-50 flex w-72 max-w-full -translate-x-full flex-col border-r border-[#E2E8F0] bg-white shadow-xl transition-transform duration-200 lg:z-40 lg:w-[240px] lg:translate-x-0 lg:shadow-none"
            :class="{ 'translate-x-0!': open, '-translate-x-full!': !open }"
-           aria-label="Menu utama">
+           aria-label="Menu navigasi">
 
-        <div class="flex justify-center px-6 pb-8 pt-10">
-            <img src="{{ asset('images/logoPT.png') }}" alt="PT. Tinta Inspirasi Indonesia" class="size-28 object-contain">
+        {{-- Header drawer mobile --}}
+        <div class="flex items-center justify-between border-b border-[#E2E8F0] px-4 py-3.5 lg:hidden">
+            <div class="flex items-center gap-2.5 min-w-0">
+                <div class="flex size-10 shrink-0 items-center justify-center rounded-full border border-[#E2E8F0] p-1">
+                    <img src="{{ asset('images/logoPT.png') }}" alt="PT. Tinta Inspirasi Indonesia" class="size-7 object-contain">
+                </div>
+                <span class="font-display truncate text-sm font-semibold text-[#1A1B23]">PT. Tinta Inspirasi</span>
+            </div>
+            <button type="button" @click="open = false" aria-label="Tutup menu"
+                    class="inline-flex size-9 shrink-0 items-center justify-center rounded border border-[#E2E8F0] text-[#64748B] hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-[#1D4ED8]">
+                <x-icon name="x" size="size-4" />
+            </button>
         </div>
 
-        <nav class="flex-1 space-y-1 overflow-y-auto pb-4">
+        {{-- Logo desktop --}}
+        <div class="hidden justify-center px-6 pb-6 pt-8 lg:flex">
+            <img src="{{ asset('images/logoPT.png') }}" alt="PT. Tinta Inspirasi Indonesia" class="size-24 object-contain">
+        </div>
+
+        <nav class="flex-1 space-y-1 overflow-y-auto p-3 lg:px-3 lg:pb-4">
             @foreach ($menu as $item)
                 @php
                     $ready  = $hasRoute($item['route']);
@@ -75,18 +93,16 @@
                 @if ($ready)
                     <a href="{{ route($item['route']) }}"
                        @if ($active) aria-current="page" @endif
-                       class="relative flex items-center gap-3.5 whitespace-nowrap py-3.5 pl-7 pr-3 text-sm focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-500 {{ $active ? 'bg-blue-50 font-medium text-blue-600' : 'text-gray-800 hover:bg-gray-50' }}">
-                        @if ($active)
-                            <span class="absolute inset-y-0 left-0 w-1.5 rounded-r-full bg-blue-600" aria-hidden="true"></span>
-                        @endif
-                        <x-icon :name="$item['icon']" />
-                        {{ $item['label'] }}
+                       @click="if (!isDesktop) open = false"
+                       class="relative flex items-center gap-3 whitespace-nowrap rounded-lg px-3 py-2.5 text-sm transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#1D4ED8] {{ $active ? 'bg-[#EFF6FF] font-semibold text-[#1D4ED8]' : 'font-medium text-[#434655] hover:bg-slate-50 hover:text-[#1A1B23]' }}">
+                        <x-icon :name="$item['icon']" size="size-5" />
+                        <span>{{ $item['label'] }}</span>
                     </a>
                 @else
                     <span aria-disabled="true" title="Halaman belum tersedia"
-                          class="flex cursor-default items-center gap-3.5 whitespace-nowrap py-3.5 pl-7 pr-3 text-sm text-gray-800">
-                        <x-icon :name="$item['icon']" />
-                        {{ $item['label'] }}
+                          class="flex cursor-default items-center gap-3 whitespace-nowrap rounded-lg px-3 py-2.5 text-sm font-medium text-[#64748B]">
+                        <x-icon :name="$item['icon']" size="size-5" />
+                        <span>{{ $item['label'] }}</span>
                     </span>
                 @endif
             @endforeach
@@ -94,18 +110,18 @@
     </aside>
 
     {{-- ================= KONTEN ================= --}}
-    <div class="transition-[padding] duration-200 lg:pl-[230px]" :class="{ 'lg:pl-0!': !open }">
-        <header class="mobile-safe-header sticky top-0 z-20 mx-auto flex w-full max-w-[1600px] items-start justify-between gap-4 border-b border-gray-200 bg-white/95 px-4 pb-3 pt-4 backdrop-blur-sm sm:px-6 lg:px-8">
-            <div class="flex min-w-0 items-start gap-4">
+    <div class="flex min-h-dvh flex-col transition-[padding] duration-200 lg:pl-[240px]" :class="{ 'lg:pl-0!': !open }">
+        <header class="mobile-safe-header sticky top-0 z-30 mx-auto flex w-full max-w-[1600px] items-center justify-between gap-2 border-b border-[#E2E8F0] bg-white px-4 py-3 sm:px-6 lg:px-8">
+            <div class="flex min-w-0 items-center gap-3">
                 <button type="button" @click="open = !open"
-                        :aria-expanded="open.toString()" :aria-label="open ? 'Sembunyikan menu' : 'Tampilkan menu'" aria-controls="sidebar"
-                        class="flex size-11 shrink-0 items-center justify-center rounded-lg bg-white text-blue-600 shadow-card focus-visible:outline-2 focus-visible:outline-blue-500">
-                    <x-icon name="menu" />
+                        :aria-expanded="open.toString()" :aria-label="open ? 'Sembunyikan menu' : 'Buka menu navigasi'" aria-controls="sidebar"
+                        class="inline-flex size-10 shrink-0 items-center justify-center rounded border border-[#E2E8F0] bg-white text-[#1D4ED8] hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-[#1D4ED8]">
+                    <x-icon name="menu" size="size-5" />
                 </button>
-                <div class="min-w-0 flex-1 pt-1">{{ $heading ?? '' }}</div>
+                <div class="min-w-0 flex-1">{{ $heading ?? '' }}</div>
             </div>
 
-            <div class="flex shrink-0 items-center gap-3">
+            <div class="flex shrink-0 items-center gap-2 sm:gap-3">
                 {{-- Slot opsional untuk kontrol khusus halaman (mis. rentang tanggal) --}}
                 {{ $actions ?? '' }}
 
@@ -133,61 +149,61 @@
                     <button type="button" @click="open = !open; if (open && !loaded) loadMore()"
                             :aria-expanded="open.toString()" aria-haspopup="true" aria-controls="header-notifications-dropdown"
                             aria-label="Notifikasi{{ $notificationUnreadCount > 0 ? ', '.$notificationUnreadCount.' belum dibaca' : '' }}"
-                            class="relative flex size-11 items-center justify-center rounded-full border border-blue-400 bg-white text-gray-800 hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-blue-500">
-                        <x-icon name="bell" />
+                            class="relative inline-flex size-10 items-center justify-center rounded-full border border-[#E2E8F0] bg-white text-[#64748B] hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-[#1D4ED8]">
+                        <x-icon name="bell" size="size-5" />
                         @if ($notificationUnreadCount > 0)
-                            <span class="absolute -right-1 -top-1 flex min-h-5 min-w-5 items-center justify-center rounded-full bg-blue-600 px-1 text-[10px] font-semibold text-white" aria-hidden="true">
+                            <span class="absolute -right-1 -top-1 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[#1D4ED8] px-1 text-[11px] font-semibold tabular-nums text-white" aria-hidden="true">
                                 {{ $notificationUnreadCount > 99 ? '99+' : $notificationUnreadCount }}
                             </span>
                         @endif
                     </button>
 
                     <section id="header-notifications-dropdown" x-cloak x-show="open" x-transition
-                             class="fixed right-4 top-16 z-50 w-[calc(100vw-3rem)] overflow-hidden rounded-xl bg-white shadow-xl ring-1 ring-gray-200 sm:absolute sm:right-0 sm:top-full sm:mt-2 sm:w-96"
+                             class="fixed right-4 top-16 z-50 w-[calc(100vw-2rem)] overflow-hidden rounded-xl bg-white shadow-xl ring-1 ring-[#E2E8F0] sm:absolute sm:right-0 sm:top-full sm:mt-2 sm:w-96"
                              aria-label="Notifikasi terbaru">
-                        <header class="flex items-center justify-between border-b border-gray-100 px-4 py-3">
+                        <header class="flex items-center justify-between border-b border-[#E2E8F0] px-4 py-3">
                             <div>
-                                <h2 class="text-sm font-semibold text-gray-900">Notifikasi</h2>
-                                <p class="mt-0.5 text-[11px] text-gray-500">Pembaruan aktivitas akun Anda</p>
+                                <h2 class="font-display text-sm font-semibold text-[#1A1B23]">Notifikasi</h2>
+                                <p class="mt-0.5 text-[11px] text-[#64748B]">Pembaruan aktivitas akun Anda</p>
                             </div>
                             @if ($notificationUnreadCount > 0)
-                                <span class="rounded-full bg-blue-50 px-2 py-1 text-[10px] font-medium text-blue-700">{{ $notificationUnreadCount }} belum dibaca</span>
+                                <span class="rounded-full bg-[#EFF6FF] px-2 py-1 text-[10px] font-medium text-[#1D4ED8]">{{ $notificationUnreadCount }} belum dibaca</span>
                             @endif
                         </header>
 
                         <div class="max-h-[min(65vh,28rem)] overflow-y-auto p-2">
-                            <p x-show="loading && items.length === 0" class="px-3 py-8 text-center text-xs text-gray-500">Memuat notifikasi…</p>
-                            <p x-show="loaded && items.length === 0 && !loading" class="px-3 py-8 text-center text-xs text-gray-500">Belum ada notifikasi.</p>
+                            <p x-show="loading && items.length === 0" class="px-3 py-8 text-center text-xs text-[#64748B]">Memuat notifikasi…</p>
+                            <p x-show="loaded && items.length === 0 && !loading" class="px-3 py-8 text-center text-xs text-[#64748B]">Belum ada notifikasi.</p>
                             <ul class="space-y-1">
                                 <template x-for="notification in items" :key="notification.id">
                                     <li>
                                         <a :href="notification.url" @click="open = false"
-                                           :class="notification.read ? 'bg-white hover:bg-gray-50' : 'bg-blue-50/60 hover:bg-blue-50'"
-                                           class="block rounded-lg px-3 py-3 focus-visible:outline-2 focus-visible:outline-blue-500">
+                                           :class="notification.read ? 'bg-white hover:bg-slate-50' : 'bg-[#EFF6FF]/60 hover:bg-[#EFF6FF]'"
+                                           class="block rounded-lg px-3 py-3 focus-visible:outline-2 focus-visible:outline-[#1D4ED8]">
                                             <span class="flex items-start gap-2">
-                                                <span :class="notification.read ? 'bg-gray-200' : 'bg-blue-500'" class="mt-1.5 size-2 shrink-0 rounded-full" aria-hidden="true"></span>
+                                                <span :class="notification.read ? 'bg-slate-200' : 'bg-[#2563EB]'" class="mt-1.5 size-2 shrink-0 rounded-full" aria-hidden="true"></span>
                                                 <span class="min-w-0 flex-1">
                                                     <span class="flex items-start justify-between gap-2">
-                                                        <span x-text="notification.title" class="text-xs font-semibold text-gray-900"></span>
-                                                        <span x-text="notification.typeLabel" class="shrink-0 rounded-full bg-gray-100 px-2 py-0.5 text-[9px] font-medium text-gray-600"></span>
+                                                        <span x-text="notification.title" class="text-xs font-semibold text-[#1A1B23]"></span>
+                                                        <span x-text="notification.typeLabel" class="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[9px] font-medium text-[#64748B]"></span>
                                                     </span>
-                                                    <span x-text="notification.message" class="mt-1 block break-words text-[11px] leading-relaxed text-gray-600"></span>
-                                                    <span x-text="notification.createdAt" class="mt-1.5 block text-[10px] text-gray-400"></span>
+                                                    <span x-text="notification.message" class="mt-1 block break-words text-[11px] leading-relaxed text-[#434655]"></span>
+                                                    <span x-text="notification.createdAt" class="mt-1.5 block text-[10px] text-[#64748B]"></span>
                                                 </span>
                                             </span>
                                         </a>
                                     </li>
                                 </template>
                             </ul>
-                            <p x-show="error" x-text="error" role="alert" class="px-3 py-2 text-center text-[11px] text-red-600"></p>
+                            <p x-show="error" x-text="error" role="alert" class="px-3 py-2 text-center text-[11px] text-[#93000A]"></p>
                         </div>
 
-                        <footer class="border-t border-gray-100 p-2">
+                        <footer class="border-t border-[#E2E8F0] p-2">
                             <button type="button" x-show="hasMore" @click="loadMore()" :disabled="loading"
-                                    class="min-h-10 w-full rounded-lg px-3 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-50 disabled:cursor-wait disabled:text-gray-400">
+                                    class="min-h-10 w-full rounded-lg px-3 py-2 text-xs font-semibold text-[#1D4ED8] hover:bg-[#EFF6FF] disabled:cursor-wait disabled:text-[#64748B]">
                                 <span x-text="loading ? 'Memuat…' : 'Tampilkan lebih banyak'"></span>
                             </button>
-                            <p x-show="loaded && !hasMore && items.length > 0" class="py-2 text-center text-[10px] text-gray-400">Semua notifikasi telah ditampilkan.</p>
+                            <p x-show="loaded && !hasMore && items.length > 0" class="py-2 text-center text-[10px] text-[#64748B]">Semua notifikasi telah ditampilkan.</p>
                         </footer>
                     </section>
                 </div>
@@ -204,8 +220,8 @@
                     <div id="profile-menu" x-cloak x-show="menu" x-transition
                          class="absolute right-0 z-50 mt-2 max-h-[min(80vh,36rem)] w-64 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-xl bg-white p-2 shadow-xl ring-1 ring-gray-200">
                         <div class="px-3 py-2">
-                            <p class="truncate text-sm font-medium text-gray-900">{{ $user->nama_tampil }}</p>
-                            <p class="text-xs text-gray-500">{{ $roleLabels[$user->role] ?? $user->role }}</p>
+                            <p class="truncate text-sm font-semibold text-[#1A1B23]">{{ $user->nama_tampil }}</p>
+                            <p class="text-xs text-[#64748B]">{{ $roleLabels[$user->role] ?? $user->role }}</p>
                         </div>
                         <a href="{{ route('profile.edit') }}"
                             class="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm text-gray-700 hover:bg-gray-50">
@@ -298,7 +314,7 @@
                         </div>
                         <form method="POST" action="{{ route('logout') }}" class="border-t border-gray-100 pt-1">
                             @csrf
-                            <button type="submit" class="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm text-gray-700 hover:bg-gray-50">
+                            <button type="submit" class="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm text-[#434655] hover:bg-slate-50">
                                 <x-icon name="logout" size="size-4" /> Logout
                             </button>
                         </form>
@@ -307,12 +323,12 @@
             </div>
         </header>
 
-        <main class="mx-auto w-full max-w-[1600px] px-4 pb-24 pt-5 sm:px-6 sm:pt-6 lg:px-8 lg:pb-8">
+        <main class="mx-auto w-full max-w-[1600px] flex-1 px-4 pb-24 pt-4 sm:px-6 sm:pt-6 lg:px-8 lg:pb-8">
             {{ $slot }}
         </main>
     </div>
 
-    <nav aria-label="Navigasi cepat" class="mobile-bottom-nav fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 border-t border-gray-200 bg-white/95 px-2 pt-2 shadow-[0_-4px_16px_rgb(15_23_42_/_0.06)] backdrop-blur lg:hidden">
+    <nav aria-label="Navigasi cepat mobile" class="mobile-bottom-nav fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 gap-1 border-t border-[#E2E8F0] bg-white px-1.5 py-1.5 lg:hidden">
         @foreach ([
             ['label' => 'Beranda', 'icon' => 'dashboard', 'route' => 'dashboard'],
             ['label' => 'Absensi', 'icon' => 'attendance', 'route' => 'attendance.index'],
@@ -324,14 +340,14 @@
             @endphp
             <a href="{{ route($item['route']) }}"
                @if ($active) aria-current="page" @endif
-               @click="if (window.innerWidth < 1024) open = false"
-               class="flex min-h-12 flex-col items-center justify-center gap-1 rounded-xl text-[10px] font-medium {{ $active ? 'bg-blue-50 text-blue-700' : 'text-gray-500 hover:bg-gray-50' }}">
+               @click="if (!isDesktop) open = false"
+               class="flex min-h-11 flex-col items-center justify-center gap-0.5 rounded py-1 text-[11px] font-medium {{ $active ? 'bg-[#EFF6FF] font-semibold text-[#1D4ED8]' : 'text-[#64748B] hover:bg-slate-50' }}">
                 <x-icon :name="$item['icon']" size="size-5" />
                 <span>{{ $item['label'] }}</span>
             </a>
         @endforeach
         <button type="button" @click="open = true" aria-controls="sidebar" :aria-expanded="open.toString()"
-                class="flex min-h-12 flex-col items-center justify-center gap-1 rounded-xl text-[10px] font-medium text-gray-500 hover:bg-gray-50">
+                class="flex min-h-11 flex-col items-center justify-center gap-0.5 rounded py-1 text-[11px] font-medium text-[#64748B] hover:bg-slate-50">
             <x-icon name="menu" size="size-5" />
             <span>Menu</span>
         </button>
