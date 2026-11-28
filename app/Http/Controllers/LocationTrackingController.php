@@ -243,6 +243,14 @@ class LocationTrackingController extends Controller
         return response()->json(['place' => $this->placePayload($place)], 201);
     }
 
+    public function deletePlace(Request $request, LocationPlace $place): JsonResponse
+    {
+        $this->authorizeManager($request->user());
+        $place->delete();
+
+        return response()->json(['deleted' => true]);
+    }
+
     public function search(Request $request): JsonResponse
     {
         $data = $request->validate(['q' => ['required', 'string', 'min:2', 'max:120']]);
@@ -298,7 +306,6 @@ class LocationTrackingController extends Controller
             ->get(rtrim(config('services.location.routing_url'), '/')."/route/v1/driving/{$coordinates}", [
                 'overview' => 'full',
                 'geometries' => 'geojson',
-                'steps' => 'false',
             ]);
 
         return response()->json($response->throw()->json());

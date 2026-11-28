@@ -93,6 +93,8 @@ Route::middleware(['auth', EnsureAccountIsActive::class])->group(function () {
     Route::delete('/tracking-lokasi/assignment/{assignment}', [LocationTrackingController::class, 'deleteAssignment'])
         ->whereNumber('assignment')->name('tracking.assignment.delete');
     Route::post('/tracking-lokasi/places', [LocationTrackingController::class, 'storePlace'])->name('tracking.places.store');
+    Route::delete('/tracking-lokasi/places/{place}', [LocationTrackingController::class, 'deletePlace'])
+        ->whereNumber('place')->name('tracking.places.destroy');
     Route::get('/tracking-lokasi/search', [LocationTrackingController::class, 'search'])
         ->middleware('throttle:60,1')->name('tracking.search');
     Route::get('/tracking-lokasi/reverse', [LocationTrackingController::class, 'reverse'])

@@ -7,6 +7,7 @@ use App\Models\LocationPlace;
 use App\Models\LocationTracking;
 use App\Models\Notifikasi;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request as ClientRequest;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Schema;
@@ -246,6 +247,29 @@ class LocationTrackingTest extends TestCase
         ]);
     }
 
+    public function test_manager_can_delete_a_saved_place_but_employees_cannot(): void
+    {
+        $manager = $this->makeEmployee('hrd');
+        $employee = $this->makeEmployee('karyawan');
+        $place = LocationPlace::create([
+            'nama_lokasi' => 'Gudang Lama',
+            'latitude' => -7.425,
+            'longitude' => 109.231,
+            'id_pembuat' => $manager->user->id_pengguna,
+        ]);
+
+        $this->actingAs($employee->user)
+            ->deleteJson(route('tracking.places.destroy', $place))
+            ->assertForbidden();
+        $this->assertDatabaseHas('tbl_lokasi_kustom', ['id_lokasi' => $place->id_lokasi]);
+
+        $this->actingAs($manager->user)
+            ->deleteJson(route('tracking.places.destroy', $place))
+            ->assertOk()
+            ->assertJsonPath('deleted', true);
+        $this->assertDatabaseMissing('tbl_lokasi_kustom', ['id_lokasi' => $place->id_lokasi]);
+    }
+
     public function test_employee_cannot_read_the_location_history_of_another_employee(): void
     {
         $employee = $this->makeEmployee('karyawan');
@@ -410,6 +434,9 @@ class LocationTrackingTest extends TestCase
             ->assertOk()
             ->assertJsonPath('routes.0.distance', 1000);
 
+        Http::assertSent(fn (ClientRequest $request): bool => str_contains($request->url(), 'overview=full')
+            && str_contains($request->url(), 'geometries=geojson')
+            && ! str_contains($request->url(), 'steps='));
         Http::assertSentCount(3);
     }
 }

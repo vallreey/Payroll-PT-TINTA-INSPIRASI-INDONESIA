@@ -1,6 +1,12 @@
 <x-app-layout title="Tracking Lokasi">
     <x-slot:heading>
-        <h1 class="text-xl font-semibold text-gray-900 sm:text-2xl">Tracking Lokasi</h1>
+        <div class="flex flex-wrap items-center gap-2">
+            <h1 class="text-xl font-semibold text-gray-900 sm:text-2xl">Tracking Lokasi</h1>
+            <span class="inline-flex items-center gap-1.5 rounded-full bg-green-50 px-2.5 py-1 text-[10px] font-medium text-green-700">
+                <span class="size-1.5 animate-pulse rounded-full bg-green-500"></span>
+                Live GPS
+            </span>
+        </div>
         <p class="mt-0.5 text-xs text-gray-600">Pantau pembaruan lokasi GPS yang dibagikan oleh karyawan.</p>
     </x-slot:heading>
 
@@ -44,6 +50,7 @@
                 'assignment' => route('tracking.assignment'),
                 'assignmentPrefix' => url('/tracking-lokasi/assignment').'/',
                 'places' => route('tracking.places.store'),
+                'placePrefix' => url('/tracking-lokasi/places').'/',
                 'search' => route('tracking.search'),
                 'reverse' => route('tracking.reverse'),
                 'route' => route('tracking.route'),
@@ -58,34 +65,34 @@
 
     <div id="tracking-page" class="space-y-4 sm:space-y-5">
         <section class="grid grid-cols-2 gap-3 sm:grid-cols-4" aria-label="Ringkasan tracking">
-            <article class="rounded-2xl bg-white p-4 shadow-card sm:p-5">
+            <article class="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-card sm:p-5">
                 <div class="flex items-center gap-3">
-                    <span class="grid size-10 place-items-center rounded-full bg-indigo-100"><img src="{{ asset('images/ic_baseline-people.png') }}" alt="" class="size-5"></span>
-                    <div><p class="text-xs text-gray-500">Karyawan dipantau</p><p id="employee-count" class="text-xl font-semibold">0</p></div>
+                    <span class="grid size-10 place-items-center rounded-xl bg-indigo-50"><img src="{{ asset('images/ic_baseline-people.png') }}" alt="" class="size-5"></span>
+                    <div><p class="text-[10px] font-medium uppercase tracking-wide text-gray-500">Karyawan dipantau</p><p id="employee-count" class="text-xl font-semibold text-gray-900">0</p></div>
                 </div>
             </article>
-            <article class="rounded-2xl bg-white p-4 shadow-card sm:p-5">
+            <article class="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-card sm:p-5">
                 <div class="flex items-center gap-3">
-                    <span class="grid size-10 place-items-center rounded-full bg-green-100"><span class="size-3 rounded-full bg-green-500"></span></span>
-                    <div><p class="text-xs text-gray-500">Pembaruan &lt;5 menit</p><p id="recent-count" class="text-xl font-semibold">0</p></div>
+                    <span class="grid size-10 place-items-center rounded-xl bg-green-50"><span class="size-3 rounded-full bg-green-500"></span></span>
+                    <div><p class="text-[10px] font-medium uppercase tracking-wide text-gray-500">Pembaruan &lt;5 menit</p><p id="recent-count" class="text-xl font-semibold text-gray-900">0</p></div>
                 </div>
             </article>
-            <article class="rounded-2xl bg-white p-4 shadow-card sm:p-5">
+            <article class="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-card sm:p-5">
                 <div class="flex items-center gap-3">
-                    <span class="grid size-10 place-items-center rounded-full bg-amber-100"><img src="{{ asset('images/lokasi2.png') }}" alt="" class="size-5"></span>
-                    <div><p class="text-xs text-gray-500">Tujuan aktif</p><p id="assignment-count" class="text-xl font-semibold">0</p></div>
+                    <span class="grid size-10 place-items-center rounded-xl bg-amber-50"><img src="{{ asset('images/lokasi2.png') }}" alt="" class="size-5"></span>
+                    <div><p class="text-[10px] font-medium uppercase tracking-wide text-gray-500">Tujuan aktif</p><p id="assignment-count" class="text-xl font-semibold text-gray-900">0</p></div>
                 </div>
             </article>
-            <article class="rounded-2xl bg-white p-4 shadow-card sm:p-5">
+            <article class="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-card sm:p-5">
                 <div class="flex items-center gap-3">
-                    <span class="grid size-10 place-items-center rounded-full bg-blue-100"><img src="{{ asset('images/buildinglokasi.png') }}" alt="" class="size-5"></span>
-                    <div><p class="text-xs text-gray-500">Lokasi tersimpan</p><p id="place-count" class="text-xl font-semibold">0</p></div>
+                    <span class="grid size-10 place-items-center rounded-xl bg-blue-50"><img src="{{ asset('images/buildinglokasi.png') }}" alt="" class="size-5"></span>
+                    <div><p class="text-[10px] font-medium uppercase tracking-wide text-gray-500">Lokasi tersimpan</p><p id="place-count" class="text-xl font-semibold text-gray-900">0</p></div>
                 </div>
             </article>
         </section>
 
         <section class="grid min-w-0 items-start gap-4 sm:gap-5 xl:grid-cols-[minmax(0,1.7fr)_minmax(300px,.8fr)]">
-            <div class="relative z-0 isolate min-w-0 overflow-hidden rounded-2xl bg-white shadow-card">
+            <div class="relative z-0 isolate min-w-0 overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-card">
                 <div class="flex flex-col gap-3 border-b border-gray-100 p-4 sm:p-5">
                     <div class="flex flex-wrap items-center justify-between gap-3">
                         <div>
@@ -122,6 +129,7 @@
                         <div class="flex flex-wrap items-center gap-2">
                             <button id="assign-route" type="button" class="w-full rounded-lg bg-blue-600 px-4 py-2.5 text-xs font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-gray-300 sm:w-auto">Tambah tujuan karyawan</button>
                             <span id="assignment-message" class="w-full text-[10px] text-gray-500 sm:w-auto sm:text-xs" aria-live="polite">Pilih karyawan dan tujuan, atau klik peta untuk memilih titik.</span>
+                            <span id="route-summary" class="text-[10px] font-medium text-blue-700 sm:text-xs" aria-live="polite"></span>
                         </div>
                         <div id="employee-destinations" class="space-y-2" aria-live="polite"></div>
                     @else
@@ -139,21 +147,21 @@
                         <button id="fullscreen-map" type="button" class="rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs font-medium text-gray-700 shadow-sm hover:bg-gray-50" aria-label="Buka peta layar penuh">Layar penuh</button>
                     </div>
                     <div id="tracking-map" role="application" aria-label="Peta interaktif OpenStreetMap"></div>
-                <div class="map-legend flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-gray-100 px-3 py-2 text-[10px] text-gray-500 sm:gap-4 sm:px-5 sm:py-3 sm:text-[11px]">
-                    <span class="inline-flex items-center gap-1.5"><span class="size-2.5 rounded-full bg-green-600"></span>Mulai</span>
-                    <span class="inline-flex items-center gap-1.5"><span class="size-2.5 rounded-full bg-amber-500"></span>Kunjungan</span>
-                    <span class="inline-flex items-center gap-1.5"><span class="size-2.5 rounded-full bg-red-600"></span>Terakhir tercatat</span>
-                    <span class="inline-flex items-center gap-1.5"><span class="size-2.5 rounded-full bg-violet-600"></span>Lokasi terbaru</span>
-                    <span class="inline-flex items-center gap-1.5"><span class="size-2.5 rounded-full bg-gray-400"></span>Pembaruan lama</span>
-                    <span class="inline-flex items-center gap-1.5"><span class="grid size-4 place-items-center rounded-full bg-indigo-600 text-[10px] text-white">🎯</span>Tujuan admin</span>
-                    <span class="inline-flex items-center gap-1.5"><img src="{{ asset('images/lokasi2.png') }}" alt="" class="size-3.5">Lokasi tersimpan</span>
-                    <span class="ml-auto">Peta © OpenStreetMap</span>
-                </div>
+                    <div class="map-legend flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-gray-100 px-3 py-2 text-[10px] text-gray-500 sm:gap-4 sm:px-5 sm:py-3 sm:text-[11px]">
+                        <span class="inline-flex items-center gap-1.5"><span class="size-2.5 rounded-full bg-green-600"></span>Mulai</span>
+                        <span class="inline-flex items-center gap-1.5"><span class="size-2.5 rounded-full bg-amber-500"></span>Kunjungan</span>
+                        <span class="inline-flex items-center gap-1.5"><span class="size-2.5 rounded-full bg-red-600"></span>Terakhir tercatat</span>
+                        <span class="inline-flex items-center gap-1.5"><span class="size-2.5 rounded-full bg-violet-600"></span>Lokasi terbaru</span>
+                        <span class="inline-flex items-center gap-1.5"><span class="size-2.5 rounded-full bg-gray-400"></span>Pembaruan lama</span>
+                        <span class="inline-flex items-center gap-1.5"><span class="grid size-4 place-items-center rounded-full bg-indigo-600 text-[10px] text-white">🎯</span>Tujuan admin</span>
+                        <span class="inline-flex items-center gap-1.5"><img src="{{ asset('images/lokasi2.png') }}" alt="" class="size-3.5">Lokasi tersimpan</span>
+                        <span class="ml-auto">Peta © OpenStreetMap</span>
+                    </div>
                 </div>
             </div>
 
             <aside class="space-y-4 sm:space-y-5">
-                <section class="rounded-2xl bg-white p-4 shadow-card sm:p-5" aria-labelledby="activity-heading">
+                <section class="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-card sm:p-5" aria-labelledby="activity-heading">
                     <div class="flex items-center justify-between">
                         <div><h2 id="activity-heading" class="font-semibold text-gray-900">Aktivitas lokasi</h2><p class="mt-1 text-xs text-gray-500">Pembaruan terbaru</p></div>
                         <span class="text-[11px] text-gray-500">Status berdasarkan waktu pembaruan GPS</span>
@@ -162,43 +170,40 @@
                     <p id="activity-empty" class="hidden py-8 text-center text-xs text-gray-500">Belum ada lokasi yang dibagikan.</p>
                 </section>
 
+                <section class="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-card sm:p-5" aria-labelledby="detail-heading">
+                    <div class="flex items-center justify-between gap-3">
+                        <div><h2 id="detail-heading" class="font-semibold text-gray-900">Detail lokasi</h2><p class="mt-1 text-xs text-gray-500">Karyawan yang dipilih</p></div>
+                        <span id="detail-status" class="rounded-full bg-gray-100 px-2.5 py-1 text-[10px] font-medium text-gray-500">Belum dipilih</span>
+                    </div>
+                    <div id="employee-detail" class="mt-4"></div>
+                </section>
             </aside>
         </section>
 
-        <section class="grid items-start gap-4 sm:gap-5 xl:grid-cols-[minmax(0,1.4fr)_minmax(280px,.8fr)]">
-            <section class="min-w-0 overflow-hidden rounded-2xl bg-white shadow-card" aria-labelledby="employees-heading">
-                <div class="flex flex-col gap-3 px-4 pb-3 pt-5 sm:flex-row sm:items-center sm:justify-between sm:px-5">
-                    <div><h2 id="employees-heading" class="font-semibold text-gray-900">Daftar karyawan</h2><p class="mt-1 text-xs text-gray-500">Pilih nama untuk melihat jejak lokasinya.</p></div>
-                    <div class="flex items-center gap-2">
-                        <label class="sr-only" for="employee-search">Cari karyawan berdasarkan nama</label>
-                        <input id="employee-search" type="search" autocomplete="off" placeholder="Cari nama karyawan…" class="min-w-0 flex-1 rounded-lg border border-gray-200 px-3 py-2 text-xs focus:border-blue-500 focus:outline-none sm:w-56 sm:flex-none">
-                        <span id="table-count" class="shrink-0 rounded-full bg-blue-50 px-3 py-1 text-xs font-medium text-blue-700">0 karyawan</span>
-                    </div>
+        <section class="min-w-0 overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-card" aria-labelledby="employees-heading">
+            <div class="flex flex-col gap-3 px-4 pb-3 pt-5 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+                <div><h2 id="employees-heading" class="font-semibold text-gray-900">Daftar karyawan</h2><p class="mt-1 text-xs text-gray-500">Pilih nama untuk melihat jejak lokasinya.</p></div>
+                <div class="flex items-center gap-2">
+                    <label class="sr-only" for="employee-search">Cari karyawan berdasarkan nama</label>
+                    <input id="employee-search" type="search" autocomplete="off" placeholder="Cari nama karyawan…" class="min-w-0 flex-1 rounded-lg border border-gray-200 px-3 py-2 text-xs focus:border-blue-500 focus:outline-none sm:w-56 sm:flex-none">
+                    <span id="table-count" class="shrink-0 rounded-full bg-blue-50 px-3 py-1 text-xs font-medium text-blue-700">0 karyawan</span>
                 </div>
-                <div class="overflow-x-auto">
-                    <table class="w-full min-w-[280px] text-left text-[10px] sm:min-w-[620px] sm:text-xs">
-                        <thead class="bg-slate-100 text-gray-700">
-                            <tr>
-                                <th class="w-[45%] px-2 py-2 font-medium sm:w-auto sm:px-5 sm:py-3">Karyawan</th>
-                                <th class="w-[25%] px-2 py-2 font-medium sm:w-auto sm:px-3 sm:py-3">Divisi</th>
-                                <th class="w-[30%] px-2 py-2 font-medium sm:w-auto sm:px-3 sm:py-3">Lokasi</th>
-                                <th class="hidden px-3 py-3 font-medium sm:table-cell">Status</th>
-                                <th class="hidden px-3 py-3 font-medium sm:table-cell">Update terakhir</th>
-                            </tr>
-                        </thead>
-                        <tbody id="employee-list" class="divide-y divide-gray-100"></tbody>
-                    </table>
-                </div>
-                <p id="employee-empty" class="hidden px-5 py-10 text-center text-sm text-gray-500">Belum ada data karyawan untuk ditampilkan.</p>
-            </section>
-
-            <section class="rounded-2xl bg-white p-4 shadow-card sm:p-5" aria-labelledby="detail-heading">
-                <div class="flex items-center justify-between gap-3">
-                    <div><h2 id="detail-heading" class="font-semibold text-gray-900">Detail lokasi</h2><p class="mt-1 text-xs text-gray-500">Karyawan yang dipilih</p></div>
-                    <span id="detail-status" class="rounded-full bg-gray-100 px-2.5 py-1 text-[10px] font-medium text-gray-500">Belum dipilih</span>
-                </div>
-                <div id="employee-detail" class="mt-4"></div>
-            </section>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full min-w-[280px] text-left text-[10px] sm:min-w-[620px] sm:text-xs">
+                    <thead class="bg-slate-50 text-gray-600">
+                        <tr>
+                            <th class="w-[45%] px-2 py-2 font-medium sm:w-auto sm:px-5 sm:py-3">Karyawan</th>
+                            <th class="w-[25%] px-2 py-2 font-medium sm:w-auto sm:px-3 sm:py-3">Divisi</th>
+                            <th class="w-[30%] px-2 py-2 font-medium sm:w-auto sm:px-3 sm:py-3">Lokasi</th>
+                            <th class="hidden px-3 py-3 font-medium sm:table-cell">Status</th>
+                            <th class="hidden px-3 py-3 font-medium sm:table-cell">Update terakhir</th>
+                        </tr>
+                    </thead>
+                    <tbody id="employee-list" class="divide-y divide-gray-100"></tbody>
+                </table>
+            </div>
+            <p id="employee-empty" class="hidden px-5 py-10 text-center text-sm text-gray-500">Belum ada data karyawan untuk ditampilkan.</p>
         </section>
     </div>
 
