@@ -253,8 +253,8 @@
             </a>
         </form>
 
-        <div class="mt-5 overflow-x-auto rounded-xl border border-gray-100">
-            <table class="w-full min-w-[860px] text-left text-sm">
+        <div class="mobile-table-scroll mt-5 overflow-x-auto rounded-xl border border-gray-100">
+            <table class="mobile-card-table w-full min-w-[860px] text-left text-sm">
                 <thead>
                     <tr class="bg-slate-100 text-gray-900">
                         <th scope="col" class="rounded-tl-xl px-4 py-3 font-medium whitespace-nowrap">Employee Name</th>
@@ -297,9 +297,9 @@
                             $hasEvidence = $a->foto_masuk || $checkInMap || $a->foto_keluar || $a->jam_keluar || $checkOutMap;
                         @endphp
                         <tr>
-                            <td class="px-4 py-3">
+                            <td data-label="Karyawan" class="px-4 py-3">
                                 <div class="flex items-center gap-3">
-                                    <span class="hidden sm:inline-flex"><x-avatar :name="$nama" :photo="$a->employee?->photo_url" size="size-10" /></span>
+                                    <span class="inline-flex"><x-avatar :name="$nama" :photo="$a->employee?->photo_url" size="size-10" /></span>
                                     <span class="whitespace-nowrap">
                                         <span class="block text-gray-900">{{ $nama }}</span>
                                         @if ($showDateColumn)
@@ -308,10 +308,10 @@
                                     </span>
                                 </div>
                             </td>
-                            <td class="whitespace-nowrap px-4 py-3 text-gray-700">{{ $a->employee?->department?->nama_departemen ?? '-' }}</td>
-                            <td class="whitespace-nowrap px-4 py-3 text-center tabular-nums text-gray-900">{{ $time($a->jam_masuk) }}</td>
-                            <td class="whitespace-nowrap px-4 py-3 text-center tabular-nums text-gray-900">{{ $time($a->jam_keluar) }}</td>
-                            <td class="px-4 py-3 text-center text-xs">
+                            <td data-label="Divisi" class="whitespace-nowrap px-4 py-3 text-gray-700">{{ $a->employee?->department?->nama_departemen ?? '-' }}</td>
+                            <td data-label="Check-in" class="whitespace-nowrap px-4 py-3 text-center tabular-nums text-gray-900">{{ $time($a->jam_masuk) }}</td>
+                            <td data-label="Check-out" class="whitespace-nowrap px-4 py-3 text-center tabular-nums text-gray-900">{{ $time($a->jam_keluar) }}</td>
+                            <td data-label="Bukti" class="px-4 py-3 text-center text-xs">
                                 @if ($hasEvidence)
                                     <button type="button"
                                             @click="$dispatch('attendance-evidence-open', @js($evidence))"
@@ -322,10 +322,10 @@
                                     <span class="text-gray-400">Tidak tersedia</span>
                                 @endif
                             </td>
-                            <td class="px-4 py-3 text-center">
+                            <td data-label="Status" class="px-4 py-3 text-center">
                                 <span class="inline-flex whitespace-nowrap rounded-md border px-3 py-1 text-xs font-medium {{ $badge[1] }}">{{ $badge[0] }}</span>
                             </td>
-                            <td class="px-4 py-3 text-center">
+                            <td data-label="Aksi" class="px-4 py-3 text-center">
                                 @if ($canApprove[$a->id_absensi] ?? false)
                                     <div x-data="{ open: false, top: 0, left: 0 }" @keydown.escape="open = false" @scroll.window="open = false" @resize.window="open = false" class="inline-block">
                                         <button type="button" aria-haspopup="true" :aria-expanded="open.toString()"

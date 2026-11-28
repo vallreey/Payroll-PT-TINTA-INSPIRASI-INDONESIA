@@ -8,7 +8,7 @@
         <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
               integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
         <style>
-            #tracking-map { min-height: 220px; height: clamp(220px, 32vh, 320px); }
+            #tracking-map { min-height: 288px; height: clamp(288px, 34vh, 320px); }
             #journey-map { min-height: 220px; height: 35vh; }
             @media (min-width: 640px) {
                 #tracking-map { min-height: 390px; height: clamp(390px, 52vh, 560px); }

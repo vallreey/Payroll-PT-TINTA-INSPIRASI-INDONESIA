@@ -150,8 +150,8 @@
                 </span>
             </form>
 
-            <div class="mt-5 overflow-x-auto rounded-xl border border-gray-100">
-                <table class="w-full min-w-[640px] text-left text-sm">
+            <div class="mobile-table-scroll mt-5 overflow-x-auto rounded-xl border border-gray-100">
+                <table class="mobile-card-table w-full min-w-[640px] text-left text-sm">
                     <thead>
                         <tr class="bg-slate-100 text-gray-900">
                             <th scope="col" class="rounded-tl-xl px-4 py-3 font-medium whitespace-nowrap">Employee Name</th>
@@ -168,16 +168,16 @@
                                 $perm = $permissions[$p->id_penggajian] ?? ['approve' => false, 'pay' => false];
                             @endphp
                             <tr>
-                                <td class="px-4 py-3">
+                                <td data-label="Karyawan" class="px-4 py-3">
                                     <div class="flex items-center gap-3">
-                                        <span class="hidden sm:inline-flex"><x-avatar :name="$nama" :photo="$p->employee?->photo_url" size="size-10" /></span>
+                                        <span class="inline-flex"><x-avatar :name="$nama" :photo="$p->employee?->photo_url" size="size-10" /></span>
                                         <span class="whitespace-nowrap text-gray-900">{{ $nama }}</span>
                                     </div>
                                 </td>
-                                <td class="whitespace-nowrap px-4 py-3 text-gray-700">{{ $p->employee?->department?->nama_departemen ?? '-' }}</td>
-                                <td class="whitespace-nowrap px-4 py-3 tabular-nums text-gray-900">{{ $rp($p->gaji_bersih) }}</td>
-                                <td class="px-4 py-3"><span class="inline-flex whitespace-nowrap rounded-md px-3 py-1 text-[11px] font-medium {{ $badge[$p->status][1] }}">{{ $badge[$p->status][0] }}</span></td>
-                                <td class="px-4 py-3">
+                                <td data-label="Divisi" class="whitespace-nowrap px-4 py-3 text-gray-700">{{ $p->employee?->department?->nama_departemen ?? '-' }}</td>
+                                <td data-label="Nominal" class="whitespace-nowrap px-4 py-3 tabular-nums text-gray-900">{{ $rp($p->gaji_bersih) }}</td>
+                                <td data-label="Status" class="px-4 py-3"><span class="inline-flex whitespace-nowrap rounded-md px-3 py-1 text-[11px] font-medium {{ $badge[$p->status][1] }}">{{ $badge[$p->status][0] }}</span></td>
+                                <td data-label="Aksi" class="px-4 py-3">
                                     <div class="flex items-center justify-center gap-2">
                                         <a href="{{ route('payroll.show', $p) }}" aria-label="Lihat slip gaji {{ $nama }}"
                                            class="flex size-9 items-center justify-center rounded-lg border border-blue-600 text-gray-800 hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-blue-500">
