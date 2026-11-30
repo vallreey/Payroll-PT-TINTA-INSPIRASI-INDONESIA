@@ -9,6 +9,7 @@ Halaman `/users` (menu **Manajemen Pengguna**), khusus **Super Admin** (`UserPol
 | Lihat daftar | kartu ringkasan, tab peran, filter peran/status/tanggal terdaftar, pencarian nama/email/username |
 | Buat akun | Super Admin: akun saja (username wajib, dipakai sebagai nama tampil). Peran lain: akun **dan** data karyawan dasar (NIK + nama) dalam satu transaksi |
 | Edit akun | username, email, peran |
+| Atur atasan | Tetapkan atasan langsung untuk karyawan aktif melalui **Atasan & Persetujuan** |
 | Reset kata sandi | sandi baru (min. 8, huruf + angka); `remember_token` diganti dan sesi tersimpan akun itu dihapus |
 | Aktif / Nonaktifkan | akun nonaktif tidak bisa login dan **sesi yang sedang berjalan langsung diputus** |
 | Setujui / Tolak registrasi | untuk akun berstatus `pending` (SRS use case 061); keputusan hanya sekali |
@@ -16,6 +17,10 @@ Halaman `/users` (menu **Manajemen Pengguna**), khusus **Super Admin** (`UserPol
 ## Aturan
 
 - Tidak bisa menonaktifkan akun sendiri dan tidak bisa mengubah peran sendiri.
+- Atasan dapat dipilih dari karyawan aktif mana pun, tanpa dibatasi role akun. Atasan langsung menjadi penyetuju absensi,
+  cuti, dan pengajuan payroll bawahannya; jika tidak ada atasan, sistem memakai HRD sebagai fallback.
+- Hubungan atasan tidak boleh menunjuk diri sendiri atau membentuk rantai melingkar. HRD/CEO hanya melihat karyawan
+  sesuai cakupan role dan hubungan langsungnya; CEO tidak mendapat akses otomatis ke seluruh data karyawan.
 - Selalu tersisa minimal satu Super Admin aktif (penjaga di `UserService`).
 - Akun yang belum disetujui, ditolak, atau nonaktif ditolak saat login **dan di setiap permintaan berikutnya**
   (`EnsureAccountIsActive`). Sebelumnya status hanya dicek saat login, sehingga akun yang dinonaktifkan masih bisa memakai

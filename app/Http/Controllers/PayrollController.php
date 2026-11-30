@@ -24,7 +24,7 @@ class PayrollController extends Controller
     private const STATUS_FILTERS = ['draft', 'pending_approval', 'approved', 'rejected', 'paid'];
 
     /** Peran yang melihat kartu ringkasan seluruh perusahaan. */
-    private const SUMMARY_ROLES = ['super_admin', 'hrd', 'direktur'];
+    private const SUMMARY_ROLES = ['super_admin', 'hrd'];
 
     public function __construct(private PayrollService $payroll)
     {

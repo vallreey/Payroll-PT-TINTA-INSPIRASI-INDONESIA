@@ -103,7 +103,7 @@ class AttendanceApprovalTest extends TestCase
         $a = $this->makeAttendance($staff, '2026-06-22', '08:40:00');
 
         $this->actingAs($hrd->user)->patch(route('attendance.approve', $a))->assertSessionHas('status');
-        $this->actingAs($director->user)->patch(route('attendance.reject', $a))->assertSessionHas('error');
+        $this->actingAs($director->user)->patch(route('attendance.reject', $a))->assertForbidden();
 
         $this->assertSame('approved', $a->fresh()->status_persetujuan);
         $this->assertSame($hrd->id_pengguna, $a->fresh()->approved_by);

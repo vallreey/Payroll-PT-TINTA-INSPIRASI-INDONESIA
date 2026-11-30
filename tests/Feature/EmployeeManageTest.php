@@ -150,7 +150,7 @@ class EmployeeManageTest extends TestCase
         $ceo = $this->makeEmployee('direktur');
 
         $this->actingAs($hrd->user)->post(route('employees.store'), $this->payload([
-            'id_atasan' => $boss->id_karyawan,
+            'id_atasan' => $ceo->id_karyawan,
             'dokumen_ktp' => UploadedFile::fake()->create('ktp.pdf', 100, 'application/pdf'),
         ]))->assertSessionHasNoErrors();
 
@@ -160,7 +160,7 @@ class EmployeeManageTest extends TestCase
 
         $url = route('employees.ktp', $employee);
         $this->actingAs($hrd->user)->get($url)->assertOk();
-        $this->actingAs($ceo->user)->get($url)->assertOk();
+        $this->actingAs($ceo->user)->get($url)->assertForbidden();
         $this->actingAs($boss->user)->get($url)->assertForbidden();   // atasan langsung pun tidak boleh melihat KTP
         $this->actingAs($employee->user)->get($url)->assertForbidden();
 
@@ -231,14 +231,15 @@ class EmployeeManageTest extends TestCase
     public function test_detail_page_hides_sensitive_data_from_supervisors(): void
     {
         $boss = $this->makeEmployee('supervisor');
-        $hrd = $this->makeEmployee('hrd');
         $ceo = $this->makeEmployee('direktur');
+        $hrd = $this->makeEmployee('hrd', ['id_atasan' => $ceo->id_karyawan, 'gaji_pokok' => 8765432, 'nama_bank' => 'Bank HRD']);
         $mine = $this->makeEmployee('karyawan', ['nama_lengkap' => 'Anak Buah', 'id_atasan' => $boss->id_karyawan, 'gaji_pokok' => 8765432, 'nama_bank' => 'Bank Rahasia']);
         $stranger = $this->makeEmployee('karyawan');
 
-        foreach ([$hrd, $ceo] as $viewer) {
-            $this->actingAs($viewer->user)->get(route('employees.show', $mine))->assertOk()->assertSee('Rp 8.765.432')->assertSee('Bank Rahasia');
-        }
+        $this->actingAs($hrd->user)->get(route('employees.show', $mine))->assertOk()->assertSee('Rp 8.765.432')->assertSee('Bank Rahasia');
+        $this->actingAs($ceo->user)->get(route('employees.show', $hrd))->assertOk()
+            ->assertDontSee('Rp 8.765.432')->assertDontSee('Bank HRD');
+        $this->actingAs($ceo->user)->get(route('employees.show', $mine))->assertForbidden();
 
         $this->actingAs($boss->user)->get(route('employees.show', $mine))->assertOk()->assertSee('Anak Buah')
             ->assertDontSee('8.765.432')->assertDontSee('Bank Rahasia')->assertDontSee(route('employees.edit', $mine), false);

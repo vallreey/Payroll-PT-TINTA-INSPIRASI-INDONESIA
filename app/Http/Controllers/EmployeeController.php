@@ -160,7 +160,7 @@ class EmployeeController extends Controller
     {
         $supervisors = Employee::query()
             ->where('tbl_karyawan.status', 'aktif')
-            ->whereHas('user', fn (Builder $q) => $q->whereIn('role', ['supervisor', 'hrd', 'direktur', 'super_admin']))
+            ->whereHas('user', fn (Builder $q) => $q->where('status', 'aktif')->where('status_persetujuan', 'approved'))
             ->when($employee, fn (Builder $q) => $q->whereKeyNot($employee->getKey()))
             ->orderBy('nama_lengkap')
             ->get(['id_karyawan', 'nama_lengkap', 'jabatan']);

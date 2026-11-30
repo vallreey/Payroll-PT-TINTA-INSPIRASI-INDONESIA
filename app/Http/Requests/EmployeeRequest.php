@@ -41,7 +41,7 @@ class EmployeeRequest extends FormRequest
             'alamat' => ['nullable', 'string', 'max:1000'],
             'jabatan' => ['nullable', 'string', 'max:100'],
             'id_departemen' => ['nullable', 'integer', 'exists:tbl_departemen,id_departemen'],
-            'id_atasan' => ['nullable', 'integer', 'exists:tbl_karyawan,id_karyawan'],
+            'id_atasan' => ['nullable', 'integer', Rule::exists('tbl_karyawan', 'id_karyawan')->where('status', 'aktif')],
             'tanggal_masuk' => ['nullable', 'date'],
             'status_kepegawaian' => ['required', Rule::in(array_keys(Employee::STATUS_KEPEGAWAIAN))],
             'sisa_cuti' => ['nullable', 'integer', 'min:0', 'max:365'],
@@ -89,25 +89,23 @@ class EmployeeRequest extends FormRequest
                 $target = $this->target();
                 $bossId = (int) $this->input('id_atasan');
 
-                if (! $target || ! $bossId) {
+                if (! $bossId) {
                     return;
                 }
 
-                if ($bossId === $target->id_karyawan) {
-                    $validator->errors()->add('id_atasan', 'Karyawan tidak bisa menjadi atasan dirinya sendiri.');
+                $supervisor = Employee::query()->with('user')->find($bossId);
+                if (! $supervisor?->user?->isActive() || ! $supervisor->user->isApproved()) {
+                    $validator->errors()->add('id_atasan', 'Atasan harus merupakan karyawan dengan akun aktif dan disetujui.');
 
                     return;
                 }
 
-                // Telusuri rantai atasan ke atas; bila bertemu karyawan ini, berarti melingkar
-                $cursor = Employee::query()->find($bossId);
-                for ($depth = 0; $cursor && $depth < 50; $depth++) {
-                    if ((int) $cursor->id_atasan === $target->id_karyawan) {
-                        $validator->errors()->add('id_atasan', 'Atasan yang dipilih berada di bawah karyawan ini (rantai atasan melingkar).');
+                if (! $target) {
+                    return;
+                }
 
-                        return;
-                    }
-                    $cursor = $cursor->id_atasan ? Employee::query()->find($cursor->id_atasan) : null;
+                if ($target->wouldCreateSupervisorCycle($supervisor)) {
+                    $validator->errors()->add('id_atasan', 'Atasan yang dipilih berada di bawah karyawan ini (rantai atasan melingkar).');
                 }
             },
         ];

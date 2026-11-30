@@ -81,6 +81,26 @@ class Employee extends Model
         return $this->hasMany(Employee::class, 'id_atasan', 'id_karyawan');
     }
 
+    public function wouldCreateSupervisorCycle(self $supervisor): bool
+    {
+        $visited = [];
+        $cursor = $supervisor;
+
+        while ($cursor) {
+            $id = (int) $cursor->id_karyawan;
+            if ($id === (int) $this->id_karyawan || isset($visited[$id])) {
+                return true;
+            }
+
+            $visited[$id] = true;
+            $cursor = $cursor->id_atasan
+                ? self::query()->find($cursor->id_atasan)
+                : null;
+        }
+
+        return false;
+    }
+
     public function documents()
     {
         return $this->hasMany(EmployeeDocument::class, 'id_karyawan', 'id_karyawan');
@@ -113,26 +133,18 @@ class Employee extends Model
 
     // ================= Scope =================
 
-    /**
-     * Karyawan yang boleh dilihat pengguna ini (dipakai halaman Absensi dan akses foto):
-     * Super Admin / HRD / Direktur = semua; Supervisor = bawahan langsung + dirinya sendiri;
-     * Karyawan = hanya dirinya sendiri.
-     */
+    /** HRD dan Super Admin melihat semua karyawan; pengguna lain melihat dirinya dan bawahan langsungnya. */
     public function scopeVisibleTo($query, User $user)
     {
-        if ($user->isSuperAdmin() || $user->isHrd() || $user->isDirektur()) {
+        if ($user->isSuperAdmin() || $user->isHrd()) {
             return $query;
         }
 
         $ownId = $user->employee?->id_karyawan ?? 0;
 
-        if ($user->isSupervisor()) {
-            return $query->where(fn ($q) => $q
-                ->where('tbl_karyawan.id_atasan', $ownId)
-                ->orWhere('tbl_karyawan.id_karyawan', $ownId));
-        }
-
-        return $query->where('tbl_karyawan.id_karyawan', $ownId);
+        return $query->where(fn ($q) => $q
+            ->where('tbl_karyawan.id_atasan', $ownId)
+            ->orWhere('tbl_karyawan.id_karyawan', $ownId));
     }
 
     // ================= Accessor =================

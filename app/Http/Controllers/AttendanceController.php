@@ -135,7 +135,7 @@ class AttendanceController extends Controller
 
         // 403: bukan penyetuju, tidak berhak melihat karyawan ini, atau mencoba menyetujui absensinya sendiri
         // / absensi non-bawahan (Supervisor).
-        abort_unless(in_array($user->role, ApprovalService::APPROVER_ROLES, true), 403);
+        abort_unless($user->isApprover(), 403);
         $this->authorizeView($user, $attendance);
 
         if ($attendance->status_persetujuan !== 'pending') {

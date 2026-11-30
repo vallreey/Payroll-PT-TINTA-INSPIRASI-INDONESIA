@@ -12,8 +12,6 @@ use Illuminate\Support\Collection;
 /** SDD "ApprovalService": siapa yang menyetujui absensi, dan proses persetujuannya. */
 class ApprovalService
 {
-    public const APPROVER_ROLES = ['super_admin', 'hrd', 'direktur', 'supervisor'];
-
     public function __construct(private NotificationService $notifications) {}
 
     /**
@@ -42,51 +40,36 @@ class ApprovalService
     }
 
     /**
-     * Aturan: harus berperan penyetuju, absensi masih pending, tidak boleh menyetujui absensinya sendiri,
-     * dan Supervisor hanya untuk bawahan langsungnya. Memakai relasi `employee` yang sudah dimuat.
+     * Absensi hanya dapat diproses oleh penyetuju yang ditentukan untuk karyawan tersebut.
      */
     public function canApprove(User $approver, Attendance $attendance): bool
     {
-        if (! in_array($approver->role, self::APPROVER_ROLES, true)) {
-            return false;
-        }
-
         if ($attendance->status_persetujuan !== 'pending') {
             return false;
         }
 
-        $ownId = $approver->employee?->id_karyawan;
-        if ($ownId !== null && (int) $ownId === (int) $attendance->id_karyawan) {
-            return false;
-        }
+        $attendance->loadMissing('employee');
 
-        if ($approver->isSupervisor()) {
-            return $ownId !== null && (int) $attendance->employee?->id_atasan === (int) $ownId;
-        }
-
-        return true;
+        return $attendance->employee !== null
+            && $this->canApproveFor($approver, $attendance->employee);
     }
 
     /**
-     * Aturan persetujuan untuk data milik karyawan tertentu (dipakai Izin/Cuti dan Penggajian):
-     * harus berperan penyetuju, bukan miliknya sendiri, dan Supervisor hanya untuk bawahan langsungnya.
+     * Aturan persetujuan untuk absensi, izin/cuti, dan payroll mengikuti approver yang menerima pengajuan.
      */
     public function canApproveFor(User $approver, Employee $subject): bool
     {
-        if (! in_array($approver->role, self::APPROVER_ROLES, true)) {
-            return false;
-        }
-
         $ownId = $approver->employee?->id_karyawan;
         if ($ownId !== null && (int) $ownId === (int) $subject->id_karyawan) {
             return false;
         }
 
-        if ($approver->isSupervisor()) {
-            return $ownId !== null && (int) $subject->id_atasan === (int) $ownId;
+        if ($approver->isSuperAdmin()) {
+            return true;
         }
 
-        return true;
+        return $this->approversFor($subject)
+            ->contains(fn (User $candidate) => (int) $candidate->id_pengguna === (int) $approver->id_pengguna);
     }
 
     public function approve(Attendance $attendance, User $approver): void

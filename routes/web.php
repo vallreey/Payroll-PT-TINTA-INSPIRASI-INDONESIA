@@ -11,10 +11,11 @@ use App\Http\Controllers\LeaveSettingsController;
 use App\Http\Controllers\LocationTrackingController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\PayrollController;
-use App\Http\Controllers\UserController;
-use App\Http\Middleware\EnsureAccountIsActive;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\SettingsController;
+use App\Http\Controllers\Admin\UserStructureController;
+use App\Http\Controllers\UserController;
+use App\Http\Middleware\EnsureAccountIsActive;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
@@ -111,6 +112,8 @@ Route::middleware(['auth', EnsureAccountIsActive::class])->group(function () {
     Route::patch('/users/{user}/status', [UserController::class, 'status'])->name('users.status');
     Route::patch('/users/{user}/setujui', [UserController::class, 'approve'])->name('users.approve');
     Route::patch('/users/{user}/tolak', [UserController::class, 'reject'])->name('users.reject');
+    Route::get('/users/struktur', [UserStructureController::class, 'index'])->name('users.structure.index');
+    Route::patch('/users/struktur/{employee}', [UserStructureController::class, 'update'])->name('users.structure.update');
 
     // Profil Saya
     Route::get('/profile', [ProfileController::class, 'edit'])

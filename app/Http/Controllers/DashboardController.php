@@ -240,9 +240,7 @@ class DashboardController extends Controller
     // =====================================================================
 
     /**
-     * Karyawan yang boleh dilihat user ini:
-     * Super Admin / HRD / Direktur = semua karyawan aktif (akun aktif & disetujui);
-     * Supervisor = hanya bawahan langsungnya.
+     * HRD dan Super Admin melihat semua karyawan aktif; pengguna lain hanya melihat bawahan langsung.
      */
     private function scopedEmployees(User $user): Builder
     {
@@ -252,7 +250,7 @@ class DashboardController extends Controller
                 ->where('status_persetujuan', 'approved')
                 ->where('status', 'aktif'));
 
-        if ($user->isSupervisor()) {
+        if (! $user->isHrd() && ! $user->isSuperAdmin()) {
             $query->where('tbl_karyawan.id_atasan', $user->employee?->id_karyawan ?? 0);
         }
 

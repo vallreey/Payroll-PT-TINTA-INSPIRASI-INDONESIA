@@ -104,12 +104,18 @@
         {{-- Judul + tombol tambah + filter --}}
         <div class="flex items-center justify-between gap-3">
             <h2 id="users-heading" class="font-display text-base font-semibold text-[#1A1B23]">Data Pengguna</h2>
-            <a href="{{ route('users.create') }}"
-               class="inline-flex items-center gap-1.5 rounded bg-[#1D4ED8] px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1D4ED8]">
-                <x-icon name="plus" size="size-4" />
-                <span class="sm:hidden">Tambah</span>
-                <span class="hidden sm:inline">Buat Akun</span>
-            </a>
+            <div class="flex items-center gap-2">
+                <a href="{{ route('users.structure.index') }}"
+                   class="inline-flex items-center gap-1.5 rounded border border-[#CBD5E1] bg-white px-3 py-1.5 text-xs font-semibold text-[#334155] hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1D4ED8]">
+                    Atur Atasan
+                </a>
+                <a href="{{ route('users.create') }}"
+                   class="inline-flex items-center gap-1.5 rounded bg-[#1D4ED8] px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1D4ED8]">
+                    <x-icon name="plus" size="size-4" />
+                    <span class="sm:hidden">Tambah</span>
+                    <span class="hidden sm:inline">Buat Akun</span>
+                </a>
+            </div>
         </div>
 
         <form method="GET" action="{{ route('users.index') }}" role="search" class="mt-4 flex flex-col gap-2.5 lg:flex-row lg:flex-wrap lg:items-center lg:gap-3">

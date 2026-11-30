@@ -15,14 +15,14 @@ class EmployeePolicy
     private const MANAGERS = ['super_admin', 'hrd'];
 
     // Peran yang boleh melihat data sensitif (gaji, rekening, scan KTP)
-    private const SENSITIVE = ['super_admin', 'hrd', 'direktur'];
+    private const SENSITIVE = ['super_admin', 'hrd'];
 
     public function viewAny(User $user): bool
     {
-        return in_array($user->role, self::VIEWERS, true);
+        return in_array($user->role, self::VIEWERS, true) || $user->isApprover();
     }
 
-    // Boleh melihat bila peran sesuai dan karyawan ada dalam jangkauannya (Supervisor: bawahan + dirinya)
+    // Boleh melihat bila peran sesuai dan karyawan ada dalam cakupan organisasi pengguna.
     public function view(User $user, Employee $employee): bool
     {
         return $this->viewAny($user)

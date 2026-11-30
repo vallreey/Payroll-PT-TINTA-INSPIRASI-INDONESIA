@@ -144,9 +144,10 @@ class User extends Authenticatable
         return $this->status === 'aktif';
     }
 
-    // Role yang berhak melakukan approval (HRD, Supervisor, Direktur, Super Admin)
+    // Atasan langsung dapat menyetujui meski role akunnya bukan role pengelola.
     public function isApprover(): bool
     {
-        return in_array($this->role, ['hrd', 'supervisor', 'direktur', 'super_admin']);
+        return in_array($this->role, ['hrd', 'supervisor', 'direktur', 'super_admin'], true)
+            || $this->employee?->subordinates()->exists() === true;
     }
 }

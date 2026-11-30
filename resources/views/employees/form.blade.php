@@ -117,7 +117,7 @@
                         <span class="pointer-events-none absolute inset-y-0 right-3 flex items-center text-gray-500"><x-icon name="chevron-down" size="size-4" /></span>
                     </div>
                 </x-field>
-                <x-field name="id_atasan" label="Atasan langsung" hint="Penerima notifikasi dan penyetuju absensi karyawan ini.">
+                <x-field name="id_atasan" label="Atasan langsung" hint="Penerima notifikasi dan penyetuju absensi, cuti, serta pengajuan payroll karyawan ini.">
                     <div class="relative">
                         <select id="id_atasan" name="id_atasan" class="{{ $select }}">
                             <option value="">Tanpa atasan (ditangani HRD)</option>
