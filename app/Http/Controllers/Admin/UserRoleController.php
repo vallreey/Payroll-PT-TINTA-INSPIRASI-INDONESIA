@@ -17,8 +17,20 @@ class UserRoleController extends Controller
     {
         Gate::authorize('manageRoles', User::class);
 
+        $roles = UserRole::query()->withCount('users')->orderByDesc('is_builtin')->orderBy('nama_role')->get();
+        $builtinUserCounts = User::query()
+            ->whereNull('id_role')
+            ->whereIn('role', array_keys(User::ROLES))
+            ->selectRaw('role, count(*) as total')
+            ->groupBy('role')
+            ->pluck('total', 'role');
+
+        foreach ($roles->where('is_builtin') as $role) {
+            $role->users_count = (int) $builtinUserCounts->get($role->slug, 0);
+        }
+
         return view('users.roles.index', [
-            'roles' => UserRole::query()->withCount('users')->orderBy('nama_role')->get(),
+            'roles' => $roles->sortBy('nama_role')->values(),
             'scopes' => UserRole::DATA_SCOPES,
         ]);
     }
@@ -48,8 +60,13 @@ class UserRoleController extends Controller
     {
         Gate::authorize('manageRoles', User::class);
 
+        $role->loadCount('users');
+        if ($role->is_builtin) {
+            $role->users_count = User::query()->whereNull('id_role')->where('role', $role->slug)->count();
+        }
+
         return view('users.roles.form', [
-            'role' => $role->loadCount('users'),
+            'role' => $role,
             'permissionGroups' => UserRole::PERMISSION_GROUPS,
             'scopes' => UserRole::DATA_SCOPES,
         ]);
@@ -65,6 +82,10 @@ class UserRoleController extends Controller
     public function destroy(UserRole $role): RedirectResponse
     {
         Gate::authorize('manageRoles', User::class);
+
+        if ($role->is_builtin) {
+            return back()->with('error', 'Role bawaan tidak dapat dihapus.');
+        }
 
         if ($role->users()->exists()) {
             return back()->with('error', 'Role tidak dapat dihapus selama masih digunakan oleh akun.');

@@ -29,7 +29,7 @@ class LeaveSettingsController extends Controller
             'settings' => LeaveSetting::current(),
             'types' => $types->where('aktif', true)->values(),
             'inactiveTypes' => $types->where('aktif', false)->values(),
-            'roles' => User::ROLES + UserRole::query()->orderBy('nama_role')->pluck('nama_role', 'slug')->all(),
+            'roles' => User::ROLES + UserRole::query()->where('is_builtin', false)->orderBy('nama_role')->pluck('nama_role', 'slug')->all(),
             'employees' => $employees,
             'customQuotaEmployees' => $employees->filter(fn (Employee $employee) => $employee->kuota_cuti_tahunan !== null),
         ]);
@@ -91,7 +91,7 @@ class LeaveSettingsController extends Controller
      */
     private function roleKeys(): array
     {
-        return array_merge(array_keys(User::ROLES), UserRole::query()->pluck('slug')->all());
+        return array_merge(array_keys(User::ROLES), UserRole::query()->where('is_builtin', false)->pluck('slug')->all());
     }
 
     public function storeEmployeeQuota(Request $request): RedirectResponse

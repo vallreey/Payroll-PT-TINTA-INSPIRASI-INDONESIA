@@ -31,7 +31,7 @@ class UserRequest extends FormRequest
         $isAdminRole = $this->input('role') === 'super_admin';
 
         $rules = [
-            'role' => ['required', Rule::in(array_merge(array_keys(User::ROLES), UserRole::query()->pluck('slug')->all()))],
+            'role' => ['required', Rule::in(array_merge(array_keys(User::ROLES), UserRole::query()->where('is_builtin', false)->pluck('slug')->all()))],
             'email' => ['required', 'email:rfc', 'max:150', Rule::unique('tbl_pengguna', 'email')->ignore($target?->id_pengguna, 'id_pengguna')],
             // Super Admin tidak punya data karyawan, jadi username dipakai sebagai nama tampil
             'username' => [$isAdminRole ? 'required' : 'nullable', 'string', 'max:100', 'regex:/^[A-Za-z0-9._-]+$/',

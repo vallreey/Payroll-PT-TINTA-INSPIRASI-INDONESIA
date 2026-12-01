@@ -64,6 +64,26 @@
             </section>
         @endunless
 
+        @if ($editing && $canChangeRole)
+            <section class="{{ $card }}" aria-labelledby="sec-account-role">
+                <h2 id="sec-account-role" class="{{ $legend }}">Peran akun</h2>
+                <p class="mt-1 text-xs text-gray-500">Peran menentukan izin akses akun karyawan.</p>
+
+                <div class="mt-5 max-w-md">
+                    <x-field name="role" label="Peran" required>
+                        <div class="relative">
+                            <select id="role" name="role" class="{{ $select }}">
+                                @foreach ($roleOptions as $value => $label)
+                                    <option value="{{ $value }}" @selected(old('role', $employee->user?->assignedRoleSlug() ?? 'karyawan') === $value)>{{ $label }}</option>
+                                @endforeach
+                            </select>
+                            <span class="pointer-events-none absolute inset-y-0 right-3 flex items-center text-gray-500"><x-icon name="chevron-down" size="size-4" /></span>
+                        </div>
+                    </x-field>
+                </div>
+            </section>
+        @endif
+
         {{-- ================= DATA PRIBADI ================= --}}
         <section class="{{ $card }}" aria-labelledby="sec-personal">
             <h2 id="sec-personal" class="{{ $legend }}">Data pribadi</h2>

@@ -39,6 +39,21 @@ class UserManagementTest extends TestCase
         $this->get(route('users.index'))->assertRedirect(route('login'));
     }
 
+    public function test_user_management_page_has_shortcuts_without_separate_sidebar_items(): void
+    {
+        $this->actingAs($this->admin())->get(route('users.index'))
+            ->assertOk()
+            ->assertSee('Kelola Role')
+            ->assertSee(route('users.roles.index'), false)
+            ->assertSee('Kelola Divisi')
+            ->assertSee(route('users.departments.index'), false)
+            ->assertSee('Atur Atasan')
+            ->assertSee(route('users.structure.index'), false)
+            ->assertDontSee('Manajemen Role')
+            ->assertDontSee('Manajemen Divisi')
+            ->assertDontSee('Atasan & Persetujuan');
+    }
+
     public function test_summary_cards_count_all_accounts_by_status(): void
     {
         $admin = $this->admin();

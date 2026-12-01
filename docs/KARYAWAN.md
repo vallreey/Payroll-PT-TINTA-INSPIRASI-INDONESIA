@@ -9,7 +9,7 @@ Halaman `/employees` (menu **Karyawan**) memakai tabel SDD `tbl_karyawan` (+ `tb
 | Lihat daftar & detail | semua | semua | bawahan langsung + dirinya | bawahan langsung + dirinya | bawahan langsung + dirinya jika ditugaskan sebagai atasan; selain itu tidak |
 | Tambah / ubah / aktif-nonaktif | ya | ya | tidak | tidak | tidak |
 | Lihat gaji, rekening, scan KTP di profil | ya | ya | tidak | tidak | tidak |
-| Menentukan peran akun baru | ya | tidak (selalu "karyawan") | tidak | tidak | tidak |
+| Menentukan / mengubah peran akun | ya | tidak (selalu "karyawan" saat dibuat) | tidak | tidak | tidak |
 
 > SRS menyebut Supervisor dan CEO juga "mengelola data karyawan". Hak ubah sengaja dibatasi ke Super Admin dan HRD
 > karena form ini memuat gaji dan membuat akun login. Longgarkan di `EmployeePolicy` bila kebijakan PT berbeda.
@@ -18,6 +18,8 @@ Halaman `/employees` (menu **Karyawan**) memakai tabel SDD `tbl_karyawan` (+ `tb
 
 - **Tambah karyawan** membuat akun login (langsung `approved`, `aktif`) dan data karyawan dalam satu transaksi. Email unik,
   kata sandi min. 8 karakter berisi huruf dan angka.
+- **Peran akun** dapat ditentukan saat menambah atau diubah saat mengedit karyawan oleh Super Admin. Perubahan peran tidak
+  mengubah jabatan pada data kepegawaian; akun Super Admin tetap dikelola melalui Manajemen Pengguna.
 - **Employee ID** = `tbl_karyawan.nik` (unik, maks. 20 karakter).
 - **Jenis kepegawaian**: `tetap` (Permanent), `kontrak` (Contract), `percobaan` (Probation).
 - **Nonaktifkan** mengubah `status` karyawan *dan* akun login menjadi `nonaktif`, sehingga tidak bisa login dan tidak bisa

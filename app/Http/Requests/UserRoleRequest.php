@@ -25,6 +25,7 @@ class UserRoleRequest extends FormRequest
     public function rules(): array
     {
         $role = $this->route('role');
+        $dataScopes = $role?->slug === 'super_admin' ? ['all'] : array_keys(UserRole::DATA_SCOPES);
 
         return [
             'nama_role' => [
@@ -35,7 +36,7 @@ class UserRoleRequest extends FormRequest
             ],
             'permissions' => ['present', 'array'],
             'permissions.*' => ['required', 'string', Rule::in(UserRole::permissionKeys())],
-            'data_scope' => ['required', Rule::in(array_keys(UserRole::DATA_SCOPES))],
+            'data_scope' => ['required', Rule::in($dataScopes)],
         ];
     }
 
@@ -43,7 +44,12 @@ class UserRoleRequest extends FormRequest
     {
         return [
             function (Validator $validator): void {
-                if ($this->route('role')) {
+                $role = $this->route('role');
+                if ($role) {
+                    if ($role->is_builtin && $this->input('nama_role') !== $role->nama_role) {
+                        $validator->errors()->add('nama_role', 'Nama role bawaan tidak dapat diubah.');
+                    }
+
                     return;
                 }
 

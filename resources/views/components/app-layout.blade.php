@@ -15,9 +15,6 @@
         ['label' => 'Izin & Cuti',        'icon' => 'leave',      'route' => 'leaves.index',     'permission' => 'leaves.view'],
         ['label' => 'Tracking Lokasi',    'icon' => 'tracking',   'route' => 'tracking.index',   'permission' => 'tracking.view'],
         ['label' => 'Manajemen Pengguna', 'icon' => 'users',      'route' => 'users.index',      'roles' => ['super_admin']],
-        ['label' => 'Manajemen Role',     'icon' => 'users',      'route' => 'users.roles.index', 'roles' => ['super_admin']],
-        ['label' => 'Manajemen Divisi',   'icon' => 'users',      'route' => 'users.departments.index', 'roles' => ['super_admin']],
-        ['label' => 'Atasan & Persetujuan', 'icon' => 'users',    'route' => 'users.structure.index', 'roles' => ['super_admin']],
     ];
 
     $menu = array_filter($menu, fn ($m) => isset($m['permission'])
@@ -81,9 +78,7 @@
                     $ready  = $hasRoute($item['route']);
                     $active = $ready && (
                         request()->routeIs($item['route']) ||
-                        ($item['route'] === 'users.index' && request()->routeIs('users.*') && !request()->routeIs('users.roles.*')) ||
-                        ($item['route'] === 'users.roles.index' && request()->routeIs('users.roles.*')) ||
-                        ($item['route'] === 'users.departments.index' && request()->routeIs('users.departments.*')) ||
+                        ($item['route'] === 'users.index' && request()->routeIs('users.*')) ||
                         ($item['route'] === 'settings.index' && request()->routeIs('settings.*'))
                     );
                 @endphp
@@ -92,7 +87,7 @@
                     <a href="{{ route($item['route']) }}"
                        @if ($active) aria-current="page" @endif
                        @click="if (!isDesktop) open = false"
-                       class="relative flex items-center gap-3 whitespace-nowrap rounded-lg px-3 py-2.5 text-sm transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#1D4ED8] {{ in_array($item['route'], ['users.structure.index', 'users.departments.index'], true) ? 'ml-4 w-[calc(100%-1rem)]' : '' }} {{ $active ? 'bg-[#EFF6FF] font-semibold text-[#1D4ED8]' : 'font-medium text-[#434655] hover:bg-slate-50 hover:text-[#1A1B23]' }}">
+                       class="relative flex items-center gap-3 whitespace-nowrap rounded-lg px-3 py-2.5 text-sm transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#1D4ED8] {{ $active ? 'bg-[#EFF6FF] font-semibold text-[#1D4ED8]' : 'font-medium text-[#434655] hover:bg-slate-50 hover:text-[#1A1B23]' }}">
                         <x-icon :name="$item['icon']" size="size-5" />
                         <span>{{ $item['label'] }}</span>
                     </a>

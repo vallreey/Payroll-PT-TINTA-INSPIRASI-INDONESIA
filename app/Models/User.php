@@ -93,6 +93,11 @@ class User extends Authenticatable
         return $this->belongsTo(UserRole::class, 'id_role', 'id_role');
     }
 
+    public function builtinRole(): BelongsTo
+    {
+        return $this->belongsTo(UserRole::class, 'role', 'slug')->where('is_builtin', true);
+    }
+
     public function approvedBy()
     {
         return $this->belongsTo(User::class, 'approved_by', 'id_pengguna');
@@ -189,24 +194,34 @@ class User extends Authenticatable
     public function hasPermission(string $permission): bool
     {
         if ($this->isSuperAdmin()) {
-            return true;
+            $permissions = $this->builtinRole?->permissions;
+
+            return $permissions === null || in_array($permission, $permissions, true);
         }
 
-        // Keep legacy accounts working when a regular employee has been assigned direct reports.
-        if ($this->id_role === null
-            && $this->role === 'karyawan'
-            && in_array($permission, [
-                'employees.view', 'attendance.approve', 'leaves.approve', 'payroll.approve', 'tracking.manage',
-            ], true)
-            && $this->employee?->subordinates()->exists()) {
-            return true;
+        $managerPermissions = [
+            'employees.view', 'attendance.approve', 'leaves.approve', 'payroll.approve', 'tracking.manage',
+        ];
+        if ($this->id_role === null && $this->role === 'karyawan' && in_array($permission, $managerPermissions, true)) {
+            $hasSubordinates = $this->employee?->subordinates()->exists() === true;
+            if (! $hasSubordinates) {
+                return false;
+            }
+
+            $permissions = $this->builtinRole?->permissions;
+
+            return $permissions === null || in_array($permission, $permissions, true);
         }
 
         if ($this->id_role !== null) {
             return in_array($permission, $this->customRole?->permissions ?? [], true);
         }
 
-        return in_array($permission, self::BUILTIN_ROLE_PERMISSIONS[$this->role] ?? [], true);
+        return in_array(
+            $permission,
+            $this->builtinRole?->permissions ?? self::BUILTIN_ROLE_PERMISSIONS[$this->role] ?? [],
+            true,
+        );
     }
 
     /**
@@ -240,7 +255,7 @@ class User extends Authenticatable
 
     public function dataScope(): string
     {
-        if ($this->isSuperAdmin() || $this->isHrd()) {
+        if ($this->isSuperAdmin() || $this->builtinRole?->data_scope === 'all') {
             return 'all';
         }
 
@@ -254,6 +269,18 @@ class User extends Authenticatable
 
         if ($this->id_role !== null) {
             return $this->customRole?->data_scope ?? 'own';
+        }
+
+        if ($this->builtinRole) {
+            if ($this->role === 'karyawan' && $this->employee?->subordinates()->exists()) {
+                return 'direct_reports';
+            }
+
+            return $this->builtinRole->data_scope;
+        }
+
+        if ($this->isHrd()) {
+            return 'all';
         }
 
         if ($this->role === 'karyawan' && $this->employee?->subordinates()->exists()) {

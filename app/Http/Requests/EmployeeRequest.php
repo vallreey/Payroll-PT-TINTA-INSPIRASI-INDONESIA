@@ -63,8 +63,13 @@ class EmployeeRequest extends FormRequest
             // Peran hanya dibaca bila pengguna berhak memilihnya (Super Admin); selain itu diabaikan
             if (Gate::allows('chooseRole', Employee::class)) {
                 $builtInRoles = array_filter(array_keys(User::ROLES), fn (string $role) => $role !== 'super_admin');
-                $rules['role'] = ['nullable', Rule::in(array_merge($builtInRoles, UserRole::query()->pluck('slug')->all()))];
+                $rules['role'] = ['nullable', Rule::in(array_merge($builtInRoles, UserRole::query()->where('is_builtin', false)->pluck('slug')->all()))];
             }
+        }
+
+        if ($target && Gate::allows('chooseRole', Employee::class) && ! $target->user?->isSuperAdmin()) {
+            $builtInRoles = array_filter(array_keys(User::ROLES), fn (string $role) => $role !== 'super_admin');
+            $rules['role'] = ['sometimes', 'required', Rule::in(array_merge($builtInRoles, UserRole::query()->where('is_builtin', false)->pluck('slug')->all()))];
         }
 
         return $rules;

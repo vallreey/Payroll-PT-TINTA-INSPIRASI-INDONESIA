@@ -240,7 +240,7 @@ class UserController extends Controller
      */
     private function roleOptions(): array
     {
-        return User::ROLES + UserRole::query()->orderBy('nama_role')->pluck('nama_role', 'slug')->all();
+        return User::ROLES + UserRole::query()->where('is_builtin', false)->orderBy('nama_role')->pluck('nama_role', 'slug')->all();
     }
 
     // Teks tombol rentang tanggal di pojok kanan atas

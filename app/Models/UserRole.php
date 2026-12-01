@@ -60,6 +60,7 @@ class UserRole extends Model
     {
         return [
             'permissions' => 'array',
+            'is_builtin' => 'boolean',
         ];
     }
 

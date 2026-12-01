@@ -171,8 +171,10 @@ class EmployeeController extends Controller
             'departments' => Department::query()->orderBy('nama_departemen')->get(['id_departemen', 'nama_departemen']),
             'supervisors' => $supervisors,
             'canChooseRole' => Gate::allows('chooseRole', Employee::class),
+            'canChangeRole' => Gate::allows('chooseRole', Employee::class)
+                && ! ($employee?->user?->isSuperAdmin() ?? false),
             'roleOptions' => array_filter(
-                User::ROLES + UserRole::query()->orderBy('nama_role')->pluck('nama_role', 'slug')->all(),
+                User::ROLES + UserRole::query()->where('is_builtin', false)->orderBy('nama_role')->pluck('nama_role', 'slug')->all(),
                 fn (string $label, string $role) => $role !== 'super_admin',
                 ARRAY_FILTER_USE_BOTH,
             ),

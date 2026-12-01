@@ -47,6 +47,90 @@ class UserRoleManagementTest extends TestCase
         $this->assertSame('department', $role->fresh()->data_scope);
     }
 
+    public function test_builtin_roles_are_listed_and_their_permissions_can_be_changed(): void
+    {
+        $admin = User::factory()->approved()->create(['role' => 'super_admin']);
+        $hrd = $this->makeEmployee('hrd');
+        $role = UserRole::query()->where('slug', 'hrd')->firstOrFail();
+        UserRole::query()->create([
+            'nama_role' => 'Audit Internal',
+            'slug' => 'audit_internal',
+            'permissions' => ['attendance.view'],
+            'data_scope' => 'own',
+        ]);
+
+        $this->actingAs($admin)->get(route('users.roles.index'))
+            ->assertOk()
+            ->assertSee('Role')
+            ->assertDontSee('Role bawaan')
+            ->assertDontSee('Role tambahan')
+            ->assertSee('Super Admin')
+            ->assertSee('HRD')
+            ->assertSee('CEO/Direktur')
+            ->assertSee('Karyawan')
+            ->assertSee('Audit Internal');
+
+        $this->actingAs($admin)->put(route('users.roles.update', $role), [
+            'nama_role' => 'HRD',
+            'permissions' => ['employees.view', 'attendance.view'],
+            'data_scope' => 'department',
+        ])->assertRedirect(route('users.roles.index'))->assertSessionHas('status');
+
+        $hrdUser = $hrd->user->fresh();
+        $this->assertTrue($hrdUser->hasPermission('employees.view'));
+        $this->assertTrue($hrdUser->hasPermission('attendance.view'));
+        $this->assertFalse($hrdUser->hasPermission('employees.update'));
+        $this->assertSame('department', $hrdUser->dataScope());
+
+        $this->actingAs($admin)->put(route('users.roles.update', $role), [
+            'nama_role' => 'Pengelola HR',
+            'permissions' => [],
+            'data_scope' => 'all',
+        ])->assertSessionHasErrors('nama_role');
+
+        $this->actingAs($admin)->delete(route('users.roles.destroy', $role))
+            ->assertRedirect()
+            ->assertSessionHas('error');
+        $this->assertDatabaseHas('user_roles', ['slug' => 'hrd', 'is_builtin' => true]);
+    }
+
+    public function test_super_admin_role_permissions_are_editable_without_losing_role_management_access(): void
+    {
+        $admin = User::factory()->approved()->create(['role' => 'super_admin']);
+        $role = UserRole::query()->where('slug', 'super_admin')->firstOrFail();
+
+        $this->actingAs($admin)->put(route('users.roles.update', $role), [
+            'nama_role' => 'Super Admin',
+            'permissions' => ['attendance.view'],
+            'data_scope' => 'all',
+        ])->assertRedirect(route('users.roles.index'))->assertSessionHasNoErrors();
+
+        $admin->refresh();
+        $this->assertTrue($admin->isSuperAdmin());
+        $this->assertTrue($admin->hasPermission('attendance.view'));
+        $this->assertFalse($admin->hasPermission('tracking.manage'));
+        $this->actingAs($admin)->get(route('users.roles.index'))->assertOk();
+    }
+
+    public function test_builtin_employee_manager_permissions_follow_the_role_configuration(): void
+    {
+        $admin = User::factory()->approved()->create(['role' => 'super_admin']);
+        $manager = $this->makeEmployee('karyawan');
+        $this->makeEmployee('karyawan', ['id_atasan' => $manager->id_karyawan]);
+        $role = UserRole::query()->where('slug', 'karyawan')->firstOrFail();
+
+        $this->assertTrue($manager->user->hasPermission('attendance.approve'));
+
+        $this->actingAs($admin)->put(route('users.roles.update', $role), [
+            'nama_role' => 'Karyawan',
+            'permissions' => ['attendance.view'],
+            'data_scope' => 'own',
+        ])->assertSessionHasNoErrors();
+
+        $this->assertFalse($manager->user->fresh()->hasPermission('attendance.approve'));
+        $this->assertFalse($this->makeEmployee('karyawan')->user->hasPermission('attendance.approve'));
+    }
+
     public function test_custom_role_can_be_assigned_to_new_user_and_filters_correctly(): void
     {
         $admin = User::factory()->approved()->create(['role' => 'super_admin']);

@@ -44,7 +44,7 @@ class UserService
             $this->assertNotLastSuperAdmin($target, 'mengubah peran');
         }
 
-        $customRole = UserRole::query()->where('slug', $data['role'])->first();
+        $customRole = UserRole::query()->where('slug', $data['role'])->where('is_builtin', false)->first();
         $target->update([
             'username' => $data['username'] ?? null,
             'email' => $data['email'],

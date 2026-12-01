@@ -42,7 +42,7 @@ class EmployeePolicy
         return $user->hasPermission('employees.sensitive');
     }
 
-    // Hanya Super Admin yang boleh menentukan peran akun saat membuat karyawan baru
+    // Hanya Super Admin yang boleh menentukan atau mengubah peran akun karyawan
     public function chooseRole(User $user): bool
     {
         return $user->isSuperAdmin();

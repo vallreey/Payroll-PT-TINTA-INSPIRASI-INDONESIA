@@ -24,16 +24,24 @@
             <div class="mt-4 grid gap-4 sm:grid-cols-2">
                 <div>
                     <label for="nama_role" class="mb-1.5 block text-sm font-medium text-gray-700">Nama role <span class="text-red-600">*</span></label>
-                    <input id="nama_role" name="nama_role" value="{{ old('nama_role', $role?->nama_role) }}" maxlength="100" required class="{{ $input }}">
+                    <input id="nama_role" name="nama_role" value="{{ old('nama_role', $role?->nama_role) }}" maxlength="100" required @readonly($role?->is_builtin) class="{{ $input }}">
                     @error('nama_role')<p class="mt-1 text-xs text-red-700">{{ $message }}</p>@enderror
+                    @if ($role?->is_builtin)
+                        <p class="mt-1 text-xs text-[#64748B]">Nama role bawaan tidak dapat diubah.</p>
+                    @endif
                 </div>
                 <div>
                     <label for="data_scope" class="mb-1.5 block text-sm font-medium text-gray-700">Cakupan data <span class="text-red-600">*</span></label>
-                    <select id="data_scope" name="data_scope" required class="{{ $input }}">
-                        @foreach ($scopes as $value => $label)
-                            <option value="{{ $value }}" @selected(old('data_scope', $role?->data_scope ?? 'own') === $value)>{{ $label }}</option>
-                        @endforeach
-                    </select>
+                    @if ($role?->slug === 'super_admin')
+                        <input type="hidden" name="data_scope" value="all">
+                        <input id="data_scope" value="{{ $scopes['all'] }} (tetap)" disabled class="{{ $input }}">
+                    @else
+                        <select id="data_scope" name="data_scope" required class="{{ $input }}">
+                            @foreach ($scopes as $value => $label)
+                                <option value="{{ $value }}" @selected(old('data_scope', $role?->data_scope ?? 'own') === $value)>{{ $label }}</option>
+                            @endforeach
+                        </select>
+                    @endif
                     @error('data_scope')<p class="mt-1 text-xs text-red-700">{{ $message }}</p>@enderror
                 </div>
             </div>

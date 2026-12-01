@@ -39,6 +39,54 @@ class UserStructureTest extends TestCase
         $this->assertTrue(app(ApprovalService::class)->canApproveFor($manager->user, $staff));
     }
 
+    public function test_admin_can_search_employees_by_identity_or_current_supervisor_and_keep_search_after_update(): void
+    {
+        $admin = $this->makeEmployee('super_admin');
+        $manager = $this->makeEmployee('karyawan', ['nama_lengkap' => 'Ayu Manager', 'nik' => 'MGR-SEARCH']);
+        $staff = $this->makeEmployee('karyawan', [
+            'nama_lengkap' => 'Budi Staff',
+            'nik' => 'EMP-SEARCH',
+            'id_atasan' => $manager->id_karyawan,
+        ]);
+        $this->makeEmployee('karyawan', ['nama_lengkap' => 'Citra Lain', 'nik' => 'EMP-OTHER']);
+
+        $this->actingAs($admin->user)
+            ->get(route('users.structure.index', ['q' => 'EMP-SEARCH']))
+            ->assertOk()
+            ->assertSee('Budi Staff')
+            ->assertViewHas('employees', fn ($employees) => $employees->pluck('id_karyawan')->all() === [$staff->id_karyawan]);
+
+        $this->actingAs($admin->user)
+            ->get(route('users.structure.index', ['q' => 'Ayu Manager']))
+            ->assertOk()
+            ->assertViewHas('employees', fn ($employees) => $employees->pluck('id_karyawan')->sort()->values()->all()
+                === collect([$manager->id_karyawan, $staff->id_karyawan])->sort()->values()->all());
+
+        $this->actingAs($admin->user)
+            ->patch(route('users.structure.update', $staff), [
+                'id_atasan' => '',
+                'q' => 'EMP-SEARCH',
+            ])
+            ->assertRedirect(route('users.structure.index', ['q' => 'EMP-SEARCH']));
+    }
+
+    public function test_live_search_returns_only_the_matching_employee_rows_as_json(): void
+    {
+        $admin = $this->makeEmployee('super_admin');
+        $staff = $this->makeEmployee('karyawan', ['nama_lengkap' => 'Budi Staff', 'nik' => 'EMP-LIVE']);
+        $this->makeEmployee('karyawan', ['nama_lengkap' => 'Citra Lain', 'nik' => 'EMP-OTHER']);
+
+        $response = $this->actingAs($admin->user)
+            ->get(route('users.structure.index', ['q' => 'EMP-LIVE']), [
+                'Accept' => 'application/json',
+                'X-Requested-With' => 'XMLHttpRequest',
+            ])
+            ->assertOk()
+            ->assertJsonPath('count', 1);
+
+        $this->assertStringContainsString('structure-'.$staff->id_karyawan, $response->json('html'));
+    }
+
     public function test_manager_can_approve_only_assigned_direct_reports(): void
     {
         $manager = $this->makeEmployee('karyawan');

@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Employee;
 use App\Models\LeaveSetting;
 use App\Models\User;
+use App\Models\UserRole;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Hash;
@@ -210,6 +211,40 @@ class EmployeeManageTest extends TestCase
         // NIK sendiri boleh dipakai ulang, NIK orang lain tidak
         $other = $this->makeEmployee('karyawan', ['nik' => 'OTHER-1']);
         $this->actingAs($hrd->user)->put(route('employees.update', $employee), ['nama_lengkap' => 'X', 'nik' => 'OTHER-1', 'status_kepegawaian' => 'tetap'])->assertSessionHasErrors('nik');
+    }
+
+    public function test_super_admin_can_change_an_existing_employee_account_role(): void
+    {
+        $admin = $this->makeEmployee('super_admin');
+        $employee = $this->makeEmployee('karyawan');
+        $baseData = [
+            'nama_lengkap' => $employee->nama_lengkap,
+            'nik' => $employee->nik,
+            'status_kepegawaian' => 'tetap',
+        ];
+
+        $this->actingAs($admin->user)->get(route('employees.edit', $employee))
+            ->assertOk()
+            ->assertSee('Peran akun')
+            ->assertSee('name="role"', false);
+
+        $this->actingAs($admin->user)->put(route('employees.update', $employee), $baseData + ['role' => 'supervisor'])
+            ->assertRedirect(route('employees.show', $employee))
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame('supervisor', $employee->user->fresh()->assignedRoleSlug());
+
+        $customRole = UserRole::query()->create([
+            'nama_role' => 'Koordinator',
+            'slug' => 'koordinator',
+            'permissions' => ['attendance.view'],
+            'data_scope' => 'own',
+        ]);
+        $this->actingAs($admin->user)->put(route('employees.update', $employee), $baseData + ['role' => 'koordinator'])
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame($customRole->id_role, $employee->user->fresh()->id_role);
+        $this->assertSame('koordinator', $employee->user->fresh()->assignedRoleSlug());
     }
 
     public function test_supervisor_chain_cannot_loop_or_point_to_self(): void

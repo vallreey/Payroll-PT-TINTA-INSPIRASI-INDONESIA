@@ -9,7 +9,8 @@ Halaman `/users` (menu **Manajemen Pengguna**), khusus **Super Admin** (`UserPol
 | Lihat daftar | kartu ringkasan, tab peran, filter peran/status/tanggal terdaftar, pencarian nama/email/username |
 | Buat akun | Super Admin: akun saja (username wajib, dipakai sebagai nama tampil). Peran lain: akun **dan** data karyawan dasar (NIK + nama) dalam satu transaksi |
 | Edit akun | username, email, peran |
-| Atur atasan | Tetapkan atasan langsung untuk karyawan aktif melalui **Atasan & Persetujuan** |
+| Atur role | edit izin akses dan cakupan role bawaan (HRD, Supervisor, CEO/Direktur, Karyawan, Super Admin) maupun role tambahan |
+| Atur atasan | Tetapkan atasan langsung untuk karyawan aktif melalui **Atasan & Persetujuan**, dengan pencarian nama, Employee ID, jabatan, divisi, atau atasan saat ini |
 | Reset kata sandi | sandi baru (min. 8, huruf + angka); `remember_token` diganti dan sesi tersimpan akun itu dihapus |
 | Aktif / Nonaktifkan | akun nonaktif tidak bisa login dan **sesi yang sedang berjalan langsung diputus** |
 | Setujui / Tolak registrasi | untuk akun berstatus `pending` (SRS use case 061); keputusan hanya sekali |
@@ -17,6 +18,7 @@ Halaman `/users` (menu **Manajemen Pengguna**), khusus **Super Admin** (`UserPol
 ## Aturan
 
 - Tidak bisa menonaktifkan akun sendiri dan tidak bisa mengubah peran sendiri.
+- Role bawaan tidak dapat dihapus dan namanya tidak dapat diubah. Izin Super Admin tetap dapat diatur, tetapi role ini selalu mendapat cakupan seluruh karyawan dan tetap dapat mengelola akun serta role.
 - Atasan dapat dipilih dari karyawan aktif mana pun, tanpa dibatasi role akun. Atasan langsung menjadi penyetuju absensi,
   cuti, dan pengajuan payroll bawahannya; jika tidak ada atasan, sistem memakai HRD sebagai fallback.
 - Hubungan atasan tidak boleh menunjuk diri sendiri atau membentuk rantai melingkar. HRD/CEO hanya melihat karyawan

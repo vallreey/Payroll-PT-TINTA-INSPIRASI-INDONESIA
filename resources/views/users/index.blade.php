@@ -101,10 +101,14 @@
         {{-- Judul + tombol tambah + filter --}}
         <div class="flex items-center justify-between gap-3">
             <h2 id="users-heading" class="font-display text-base font-semibold text-[#1A1B23]">Data Pengguna</h2>
-            <div class="flex items-center gap-2">
+            <div class="flex flex-wrap items-center justify-end gap-2">
                 <a href="{{ route('users.roles.index') }}"
                    class="inline-flex items-center gap-1.5 rounded border border-[#CBD5E1] bg-white px-3 py-1.5 text-xs font-semibold text-[#334155] hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1D4ED8]">
                     Kelola Role
+                </a>
+                <a href="{{ route('users.departments.index') }}"
+                   class="inline-flex items-center gap-1.5 rounded border border-[#CBD5E1] bg-white px-3 py-1.5 text-xs font-semibold text-[#334155] hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1D4ED8]">
+                    Kelola Divisi
                 </a>
                 <a href="{{ route('users.structure.index') }}"
                    class="inline-flex items-center gap-1.5 rounded border border-[#CBD5E1] bg-white px-3 py-1.5 text-xs font-semibold text-[#334155] hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1D4ED8]">
