@@ -20,6 +20,9 @@ return [
     // Check-in sekurang-kurangnya sekian menit sebelum work_start = "Early Clock In".
     'early_minutes' => (int) env('ATTENDANCE_EARLY_MINUTES', 30),
 
+    // Menit toleransi setelah work_start yang masih dihitung tepat waktu.
+    'late_tolerance_minutes' => (int) env('ATTENDANCE_LATE_TOLERANCE_MINUTES', 0),
+
     // Hari kerja (ISO: 1 = Senin ... 7 = Minggu). Di luar hari ini tidak ada yang dihitung "No Clock In".
     'work_days' => array_values(array_filter(array_map(
         'intval',

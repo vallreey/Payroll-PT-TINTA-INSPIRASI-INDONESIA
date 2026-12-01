@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Attendance;
 use App\Models\Notifikasi;
+use App\Models\PengaturanAplikasi;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -51,7 +52,9 @@ class AttendanceRecordTest extends TestCase
         $this->assertSame('2026-06-22', $row->tanggal);
         $this->assertSame('08:50:00', $row->jam_masuk);
         $this->assertSame('hadir', $row->status);
-        $this->assertSame('pending', $row->status_persetujuan);
+        $this->assertSame('approved', $row->status_persetujuan);
+        $this->assertNotNull($row->approved_at);
+        $this->assertNull($row->approved_by);
         $this->assertEquals(-7.4243, (float) $row->lat_masuk);
         $this->assertEquals(109.2302, (float) $row->long_masuk);
         Storage::disk('local')->assertExists($row->foto_masuk);
@@ -63,11 +66,42 @@ class AttendanceRecordTest extends TestCase
         $a = $this->makeEmployee();
         $this->checkIn($a->user);
         $this->assertSame('hadir', Attendance::where('id_karyawan', $a->id_karyawan)->value('status'));
+        $this->assertSame('approved', Attendance::where('id_karyawan', $a->id_karyawan)->value('status_persetujuan'));
 
         Carbon::setTestNow('2026-06-22 09:00:01');
         $b = $this->makeEmployee();
         $this->checkIn($b->user);
         $this->assertSame('terlambat', Attendance::where('id_karyawan', $b->id_karyawan)->value('status'));
+        $this->assertSame('pending', Attendance::where('id_karyawan', $b->id_karyawan)->value('status_persetujuan'));
+    }
+
+    public function test_late_tolerance_is_inclusive_and_on_time_attendance_is_auto_approved(): void
+    {
+        PengaturanAplikasi::setValue('work_schedule', [
+            'work_start' => '09:00',
+            'work_end' => '16:00',
+            'work_days' => [1, 2, 3, 4, 5],
+            'early_minutes' => 30,
+            'late_tolerance_minutes' => 10,
+        ]);
+        $boss = $this->makeEmployee('supervisor');
+        $onTime = $this->makeEmployee('karyawan', ['id_atasan' => $boss->id_karyawan]);
+
+        Carbon::setTestNow('2026-06-22 09:10:00');
+        $this->checkIn($onTime->user);
+        $onTimeAttendance = Attendance::where('id_karyawan', $onTime->id_karyawan)->firstOrFail();
+        $this->assertSame('hadir', $onTimeAttendance->status);
+        $this->assertSame('approved', $onTimeAttendance->status_persetujuan);
+        $this->assertNotNull($onTimeAttendance->approved_at);
+        $this->assertSame(0, Notifikasi::where('id_pengguna', $boss->id_pengguna)->count());
+
+        $late = $this->makeEmployee('karyawan', ['id_atasan' => $boss->id_karyawan]);
+        Carbon::setTestNow('2026-06-22 09:10:01');
+        $this->checkIn($late->user);
+        $lateAttendance = Attendance::where('id_karyawan', $late->id_karyawan)->firstOrFail();
+        $this->assertSame('terlambat', $lateAttendance->status);
+        $this->assertSame('pending', $lateAttendance->status_persetujuan);
+        $this->assertSame(1, Notifikasi::where('id_pengguna', $boss->id_pengguna)->count());
     }
 
     public function test_time_comes_from_the_server_not_from_the_request(): void
@@ -147,6 +181,8 @@ class AttendanceRecordTest extends TestCase
 
     public function test_approvers_are_notified_boss_first_then_hrd_then_super_admin(): void
     {
+        Carbon::setTestNow('2026-06-22 09:00:01');
+
         // 1) punya atasan -> hanya atasan
         $boss = $this->makeEmployee('supervisor');
         $hrd = $this->makeEmployee('hrd');

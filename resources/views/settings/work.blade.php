@@ -27,6 +27,13 @@
                     <input type="time" name="work_end" value="{{ old('work_end', $work['work_end'] ?? '16:00') }}" class="w-full rounded-lg border-gray-300 text-sm">
                     @error('work_end') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
                 </div>
+
+                <div>
+                    <label class="mb-2 block text-sm font-medium">Toleransi Keterlambatan</label>
+                    <input type="number" name="late_tolerance_minutes" min="0" max="180" value="{{ old('late_tolerance_minutes', $work['late_tolerance_minutes'] ?? 0) }}" class="w-full rounded-lg border-gray-300 text-sm">
+                    <p class="mt-1 text-xs text-gray-500">Menit setelah jam masuk yang masih dihitung tepat waktu dan otomatis disetujui.</p>
+                    @error('late_tolerance_minutes') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
+                </div>
             </div>
 
             <div class="mt-6">

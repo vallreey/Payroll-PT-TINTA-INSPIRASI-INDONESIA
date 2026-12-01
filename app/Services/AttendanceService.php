@@ -21,7 +21,7 @@ use Throwable;
  *  - akun & karyawan harus aktif dan sudah disetujui
  *  - satu baris per karyawan per hari (juga dijaga unique index di database)
  *  - foto + koordinat wajib untuk check-in maupun check-out (SRS FR-007, AC-005)
- *  - status "terlambat" bila check-in melewati jam masuk dari WorkCalendar
+ *  - status "terlambat" bila check-in melewati jam masuk + toleransi WorkCalendar
  *  - check-in hanya pada hari kerja dan setelah batas waktu paling awal
  *  - atasan/HRD diberi notifikasi saat ada absensi baru yang menunggu persetujuan
  */
@@ -41,10 +41,10 @@ class AttendanceService
             ->first();
     }
 
-    /** 'hadir' bila tepat waktu, 'terlambat' bila melewati jam masuk. */
+    /** 'hadir' bila check-in masih dalam toleransi, 'terlambat' bila melewati batasnya. */
     public function statusFor(CarbonImmutable $checkIn): string
     {
-        return $checkIn->greaterThan(WorkCalendar::workStart($checkIn)) ? 'terlambat' : 'hadir';
+        return $checkIn->greaterThan(WorkCalendar::lateCutoff($checkIn)) ? 'terlambat' : 'hadir';
     }
 
     public function checkIn(Employee $employee, UploadedFile $photo, float $latitude, float $longitude): Attendance
@@ -76,6 +76,8 @@ class AttendanceService
         }
 
         $path = $this->storePhoto($photo, $now);
+        $status = $this->statusFor($now);
+        $approvedOnTime = $status === 'hadir';
 
         try {
             $attendance = DB::transaction(fn () => Attendance::create([
@@ -85,8 +87,9 @@ class AttendanceService
                 'foto_masuk' => $path,
                 'lat_masuk' => $latitude,
                 'long_masuk' => $longitude,
-                'status' => $this->statusFor($now),
-                'status_persetujuan' => 'pending',
+                'status' => $status,
+                'status_persetujuan' => $approvedOnTime ? 'approved' : 'pending',
+                'approved_at' => $approvedOnTime ? $now : null,
             ]));
         } catch (UniqueConstraintViolationException) {
             // Dua permintaan bersamaan (mis. tombol ditekan dua kali): yang kedua ditolak.
@@ -97,7 +100,9 @@ class AttendanceService
             throw $e;
         }
 
-        $this->notifyApprovers($employee, $attendance);
+        if (! $approvedOnTime) {
+            $this->notifyApprovers($employee, $attendance);
+        }
 
         return $attendance;
     }

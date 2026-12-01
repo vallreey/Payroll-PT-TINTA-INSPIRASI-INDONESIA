@@ -69,6 +69,9 @@
     @if (session('error'))
         <div role="alert" class="mb-4 rounded-lg border border-[#FFDAD6] bg-[#FFDAD6] px-4 py-3 text-sm text-[#93000A]">{{ session('error') }}</div>
     @endif
+    @if (session('success'))
+        <div role="status" class="mb-4 rounded-lg border border-[#DCFCE7] bg-[#DCFCE7] px-4 py-3 text-sm text-[#15803D]">{{ session('success') }}</div>
+    @endif
 
     @if ($canRecord)
         <div class="mb-4 flex justify-end">
@@ -195,9 +198,90 @@
              class="{{ $summary ? 'mt-4 sm:mt-6' : '' }} min-w-0 rounded-lg border border-[#E2E8F0] bg-white p-4 shadow-sm sm:p-5" aria-labelledby="approval-heading">
         <div class="flex items-center justify-between gap-3">
             <h2 id="approval-heading" class="font-display text-base font-semibold text-[#1A1B23]">{{ $isManager ? 'Persetujuan Absensi' : 'Riwayat Absensi' }}</h2>
-            <span class="inline-flex items-center gap-1 rounded border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-1 text-xs font-medium tabular-nums text-[#64748B] lg:hidden" title="Jumlah filter aktif">
-                <x-icon name="filter" size="size-3.5" /> {{ $activeFilters }}/{{ $isManager ? 3 : 2 }}
-            </span>
+            <div class="flex items-center gap-2">
+                @if ($canManageAttendanceSettings)
+                    <div x-data="{ settingsOpen: @js($errors->has('work_start') || $errors->has('late_tolerance_minutes')) }">
+                        <button type="button" @click="settingsOpen = true" aria-haspopup="dialog" :aria-expanded="settingsOpen.toString()"
+                                class="inline-flex h-9 items-center gap-1.5 rounded border border-[#CBD5E1] bg-white px-3 text-xs font-medium text-[#1A1B23] hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-[#1D4ED8]">
+                            <x-icon name="settings" size="size-4" /> Atur Jam Kerja
+                        </button>
+
+                        <div x-cloak x-show="settingsOpen" x-transition.opacity
+                             class="fixed inset-0 z-[70] flex items-end justify-center bg-gray-900/50 p-0 sm:items-center sm:p-5"
+                             role="dialog" aria-modal="true" aria-labelledby="attendance-settings-title"
+                             @click.self="settingsOpen = false" @keydown.escape.window="settingsOpen = false">
+                            <div x-show="settingsOpen" x-transition
+                                 class="max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-t-2xl bg-white shadow-xl sm:rounded-2xl">
+                                <header class="sticky top-0 z-10 flex items-start justify-between gap-4 border-b border-[#E2E8F0] bg-white px-5 py-4 sm:px-6">
+                                    <div>
+                                        <h3 id="attendance-settings-title" class="font-display text-base font-semibold text-[#1A1B23]">Pengaturan Absensi</h3>
+                                        <p class="mt-1 text-xs text-[#64748B]">Atur batas waktu check-in dan persetujuan otomatis.</p>
+                                    </div>
+                                    <button type="button" @click="settingsOpen = false" aria-label="Tutup pengaturan absensi"
+                                            class="inline-flex size-9 shrink-0 items-center justify-center rounded text-[#64748B] hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-[#1D4ED8]">
+                                        <x-icon name="x" size="size-4" />
+                                    </button>
+                                </header>
+
+                                <form method="POST" action="{{ route('settings.attendance.update') }}"
+                                      x-data="{
+                                          workStart: @js(old('work_start', $attendanceSettings['work_start'])),
+                                          tolerance: @js((int) old('late_tolerance_minutes', $attendanceSettings['late_tolerance_minutes'])),
+                                          lateTime() {
+                                              const [hour, minute] = this.workStart.split(':').map(Number);
+                                              const total = (hour * 60 + minute + Number(this.tolerance)) % 1440;
+                                              return String(Math.floor(total / 60)).padStart(2, '0') + ':' + String(total % 60).padStart(2, '0');
+                                          },
+                                      }"
+                                      class="space-y-5 px-5 py-5 sm:px-6">
+                                    @csrf
+                                    @method('PUT')
+
+                                    <div class="grid gap-4 sm:grid-cols-2">
+                                        <div>
+                                            <label for="attendance-work-start" class="mb-1.5 block text-sm font-medium text-[#1A1B23]">Jam masuk</label>
+                                            <input id="attendance-work-start" type="time" name="work_start" x-model="workStart" required
+                                                   class="h-11 w-full rounded border border-[#CBD5E1] bg-white px-3 text-sm text-[#1A1B23] focus:border-[#1D4ED8] focus:outline-none focus:ring-1 focus:ring-[#1D4ED8]">
+                                            @error('work_start') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
+                                        </div>
+                                        <div>
+                                            <label for="attendance-late-tolerance" class="mb-1.5 block text-sm font-medium text-[#1A1B23]">Toleransi terlambat</label>
+                                            <div class="relative">
+                                                <input id="attendance-late-tolerance" type="number" name="late_tolerance_minutes" min="0" max="180" x-model.number="tolerance" required
+                                                       class="h-11 w-full rounded border border-[#CBD5E1] bg-white px-3 pr-14 text-sm text-[#1A1B23] focus:border-[#1D4ED8] focus:outline-none focus:ring-1 focus:ring-[#1D4ED8]">
+                                                <span class="pointer-events-none absolute inset-y-0 right-3 flex items-center text-xs text-[#64748B]">menit</span>
+                                            </div>
+                                            @error('late_tolerance_minutes') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
+                                        </div>
+                                    </div>
+
+                                    <div class="rounded-lg border border-blue-100 bg-blue-50 px-4 py-3 text-sm text-blue-900">
+                                        <p>Check-in sampai pukul <strong x-text="lateTime()"></strong> dihitung tepat waktu dan otomatis disetujui.</p>
+                                        <p class="mt-1 text-xs text-blue-800">Setelah batas tersebut, absensi berstatus terlambat dan menunggu persetujuan atasan atau kepala divisi.</p>
+                                    </div>
+
+                                    <p class="text-xs leading-relaxed text-[#64748B]">Pengaturan berlaku untuk check-in berikutnya. Kepala divisi diatur melalui Manajemen Divisi.</p>
+
+                                    <footer class="flex flex-col-reverse gap-2 border-t border-[#E2E8F0] pt-4 sm:flex-row sm:justify-end">
+                                        <button type="button" @click="settingsOpen = false"
+                                                class="inline-flex min-h-11 items-center justify-center rounded border border-[#CBD5E1] px-4 text-sm font-medium text-[#1A1B23] hover:bg-slate-50">
+                                            Batal
+                                        </button>
+                                        <button type="submit"
+                                                class="inline-flex min-h-11 items-center justify-center gap-2 rounded bg-[#1D4ED8] px-4 text-sm font-semibold text-white hover:bg-blue-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1D4ED8]">
+                                            <x-icon name="check" size="size-4" /> Simpan Pengaturan
+                                        </button>
+                                    </footer>
+                                </form>
+                            </div>
+                        </div>
+                    </div>
+                @endif
+
+                <span class="inline-flex items-center gap-1 rounded border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-1 text-xs font-medium tabular-nums text-[#64748B] lg:hidden" title="Jumlah filter aktif">
+                    <x-icon name="filter" size="size-3.5" /> {{ $activeFilters }}/{{ $isManager ? 3 : 2 }}
+                </span>
+            </div>
         </div>
 
         <form data-live-page-search data-live-results="#attendance-search-results" data-live-pagination="#attendance-search-pagination"
@@ -380,6 +464,9 @@
                                         ][$a->status_persetujuan];
                                     @endphp
                                     <span class="text-xs font-medium {{ $state[1] }}">{{ $state[0] }}</span>
+                                    @if ($a->keterangan)
+                                        <span class="mt-1 block max-w-36 text-[10px] leading-snug text-[#64748B]">{{ $a->keterangan }}</span>
+                                    @endif
                                 @endif
                             </td>
                         </tr>

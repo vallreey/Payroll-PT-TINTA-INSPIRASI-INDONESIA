@@ -3,7 +3,10 @@
 namespace App\Http\Controllers;
 
 use App\Models\PengaturanAplikasi;
+use App\Support\WorkCalendar;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
 class SettingsController extends Controller
 {
@@ -55,12 +58,7 @@ class SettingsController extends Controller
     {
         $this->superAdminOnly();
 
-        $work = PengaturanAplikasi::getValue('work_schedule', [
-            'work_start' => '09:00',
-            'work_end' => '16:00',
-            'work_days' => [1, 2, 3, 4, 5],
-            'early_minutes' => 30,
-        ]);
+        $work = WorkCalendar::settings();
 
         return view('settings.work', compact('work'));
     }
@@ -75,19 +73,44 @@ class SettingsController extends Controller
             'work_days' => ['required', 'array', 'min:1'],
             'work_days.*' => ['required', 'integer', 'between:1,7'],
             'early_minutes' => ['required', 'integer', 'min:0', 'max:180'],
+            'late_tolerance_minutes' => ['sometimes', 'required', 'integer', 'min:0', 'max:180'],
         ]);
 
         $data['work_days'] = array_map('intval', $data['work_days']);
+        $data['late_tolerance_minutes'] = (int) ($data['late_tolerance_minutes'] ?? WorkCalendar::settings()['late_tolerance_minutes']);
 
-        PengaturanAplikasi::setValue('work_schedule', $data);
+        PengaturanAplikasi::setValue('work_schedule', array_replace(WorkCalendar::settings(), $data));
 
         return back()->with('success', 'Pengaturan jam kerja berhasil disimpan.');
+    }
+
+    public function updateAttendance(Request $request): RedirectResponse
+    {
+        $this->superAdminOnly();
+
+        $work = WorkCalendar::settings();
+        $data = $request->validate([
+            'work_start' => ['required', 'date_format:H:i'],
+            'late_tolerance_minutes' => ['required', 'integer', 'min:0', 'max:180'],
+        ]);
+
+        if ($data['work_start'] >= $work['work_end']) {
+            return back()
+                ->withErrors(['work_start' => 'Jam masuk harus sebelum jam pulang.'])
+                ->withInput();
+        }
+
+        $data['late_tolerance_minutes'] = (int) $data['late_tolerance_minutes'];
+
+        PengaturanAplikasi::setValue('work_schedule', array_replace($work, $data));
+
+        return back()->with('success', 'Pengaturan absensi berhasil disimpan.');
     }
 
     // PENGATURAN NOTIFIKASI
     public function notifications()
     {
-        $key = 'notifications_user_' . auth()->id();
+        $key = 'notifications_user_'.auth()->id();
 
         $notifications = PengaturanAplikasi::getValue($key, [
             'attendance' => true,
@@ -116,7 +139,7 @@ class SettingsController extends Controller
         ];
 
         PengaturanAplikasi::setValue(
-            'notifications_user_' . auth()->id(),
+            'notifications_user_'.auth()->id(),
             $settings
         );
 
@@ -126,7 +149,7 @@ class SettingsController extends Controller
     // PREFERENSI APLIKASI
     public function preferences()
     {
-        $key = 'preferences_user_' . auth()->id();
+        $key = 'preferences_user_'.auth()->id();
 
         $preferences = PengaturanAplikasi::getValue($key, [
             'language' => 'id',
@@ -144,7 +167,7 @@ class SettingsController extends Controller
         ]);
 
         PengaturanAplikasi::setValue(
-            'preferences_user_' . auth()->id(),
+            'preferences_user_'.auth()->id(),
             $data
         );
 
@@ -182,7 +205,7 @@ class SettingsController extends Controller
                 continue;
             }
 
-            $validator = \Illuminate\Support\Facades\Validator::make(
+            $validator = Validator::make(
                 ['date' => $date],
                 ['date' => ['required', 'date_format:Y-m-d']]
             );

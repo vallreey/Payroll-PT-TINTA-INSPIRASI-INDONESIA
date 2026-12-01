@@ -12,6 +12,7 @@ use Carbon\CarbonInterface;
  */
 final class WorkCalendar
 {
+    /** @return array{work_start: string, work_end: string, work_days: list<int>, early_minutes: int, late_tolerance_minutes: int} */
     private static function schedule(): array
     {
         $defaults = [
@@ -19,11 +20,25 @@ final class WorkCalendar
             'work_end' => config('attendance.work_end', '16:00'),
             'work_days' => config('attendance.work_days', [1, 2, 3, 4, 5]),
             'early_minutes' => config('attendance.early_minutes', 30),
+            'late_tolerance_minutes' => config('attendance.late_tolerance_minutes', 0),
         ];
 
         $saved = PengaturanAplikasi::getValue('work_schedule', []);
 
-        return array_replace($defaults, (array) $saved);
+        $schedule = array_replace($defaults, (array) $saved);
+        $schedule['work_start'] = (string) $schedule['work_start'];
+        $schedule['work_end'] = (string) $schedule['work_end'];
+        $schedule['work_days'] = array_values(array_map('intval', (array) $schedule['work_days']));
+        $schedule['early_minutes'] = (int) $schedule['early_minutes'];
+        $schedule['late_tolerance_minutes'] = (int) $schedule['late_tolerance_minutes'];
+
+        return $schedule;
+    }
+
+    /** @return array{work_start: string, work_end: string, work_days: list<int>, early_minutes: int, late_tolerance_minutes: int} */
+    public static function settings(): array
+    {
+        return self::schedule();
     }
 
     public static function isWorkingDay(CarbonInterface $date): bool
@@ -42,6 +57,14 @@ final class WorkCalendar
         $schedule = self::schedule();
 
         return self::at($date, (string) $schedule['work_start']);
+    }
+
+    public static function lateCutoff(CarbonInterface $date): CarbonImmutable
+    {
+        $schedule = self::schedule();
+
+        return self::at($date, (string) $schedule['work_start'])
+            ->addMinutes((int) $schedule['late_tolerance_minutes']);
     }
 
     public static function workEnd(CarbonInterface $date): CarbonImmutable
@@ -76,7 +99,7 @@ final class WorkCalendar
 
     public static function isPayableWorkingDay(CarbonInterface $date): bool
     {
-        return self::isWorkingDay($date) && !self::isHoliday($date);
+        return self::isWorkingDay($date) && ! self::isHoliday($date);
     }
 
     public static function workingDaysBetween(

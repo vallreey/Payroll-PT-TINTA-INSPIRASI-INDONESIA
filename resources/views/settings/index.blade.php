@@ -32,7 +32,7 @@
                     <x-icon name="clock" size="size-6" />
                 </div>
                 <h2 class="font-semibold text-gray-900">Pengaturan Jam Kerja</h2>
-                <p class="mt-2 text-sm text-gray-500">Atur jam masuk, jam pulang, dan hari kerja.</p>
+                <p class="mt-2 text-sm text-gray-500">Atur jam masuk, toleransi keterlambatan, jam pulang, dan hari kerja.</p>
                 <span class="mt-5 inline-flex items-center gap-2 text-sm font-medium text-blue-600">Atur jam kerja <x-icon name="arrow-right" size="size-4" /></span>
             </a>
             

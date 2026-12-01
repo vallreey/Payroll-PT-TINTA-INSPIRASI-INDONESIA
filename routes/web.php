@@ -154,6 +154,9 @@ Route::middleware(['auth', EnsureAccountIsActive::class])->group(function () {
     Route::put('/settings/jam-kerja', [SettingsController::class, 'updateWork'])
         ->name('settings.work.update');
 
+    Route::put('/settings/absensi', [SettingsController::class, 'updateAttendance'])
+        ->name('settings.attendance.update');
+
     // Pengaturan Notifikasi
     Route::get('/settings/notifikasi', [SettingsController::class, 'notifications'])
         ->name('settings.notifications');

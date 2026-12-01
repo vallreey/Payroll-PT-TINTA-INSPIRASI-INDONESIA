@@ -151,7 +151,7 @@ class DepartmentManagementTest extends TestCase
         $this->assertSame($supervisor->id_pengguna, $attendance->fresh()->approved_by);
     }
 
-    public function test_direct_manager_takes_precedence_over_department_supervisor(): void
+    public function test_direct_manager_and_department_supervisor_can_both_approve_attendance(): void
     {
         $department = $this->departmentNamed('Operasional');
         $manager = $this->makeEmployee('supervisor', ['id_departemen' => $department->id_departemen]);
@@ -160,17 +160,19 @@ class DepartmentManagementTest extends TestCase
             'id_departemen' => $department->id_departemen,
             'id_atasan' => $manager->id_karyawan,
         ]);
-        $attendance = $this->makeAttendance($subject, now()->toDateString(), '08:40:00');
+        $divisionAttendance = $this->makeAttendance($subject, now()->toDateString(), '08:40:00');
+        $managerAttendance = $this->makeAttendance($subject, now()->addDay()->toDateString(), '08:40:00');
         $department->supervisors()->attach($divisionSupervisor->id_karyawan);
 
         $this->actingAs($divisionSupervisor->user)
-            ->patch(route('attendance.approve', $attendance))
-            ->assertForbidden();
+            ->patch(route('attendance.approve', $divisionAttendance))
+            ->assertSessionHas('status');
         $this->actingAs($manager->user)
-            ->patch(route('attendance.approve', $attendance))
+            ->patch(route('attendance.approve', $managerAttendance))
             ->assertSessionHas('status');
 
-        $this->assertSame($manager->id_pengguna, $attendance->fresh()->approved_by);
+        $this->assertSame($divisionSupervisor->id_pengguna, $divisionAttendance->fresh()->approved_by);
+        $this->assertSame($manager->id_pengguna, $managerAttendance->fresh()->approved_by);
     }
 
     public function test_department_supervisor_can_fallback_when_direct_manager_lacks_approval_permission(): void

@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Services\ApprovalService;
 use App\Services\AttendanceSummary;
 use App\Support\SimpleXlsx;
+use App\Support\WorkCalendar;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -58,6 +59,8 @@ class AttendanceController extends Controller
             'summary' => $isManager ? $summary->forDate(Employee::query()->visibleTo($user), $summaryDate) : null,
             'summaryDate' => $summaryDate,
             'canRecord' => $user->employee !== null,
+            'canManageAttendanceSettings' => $user->role === 'super_admin',
+            'attendanceSettings' => WorkCalendar::settings(),
         ]);
     }
 

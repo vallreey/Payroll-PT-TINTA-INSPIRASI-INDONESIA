@@ -15,7 +15,8 @@ class ApprovalService
     public function __construct(private NotificationService $notifications) {}
 
     /**
-     * Approval priority is direct manager, division supervisors, HRD, then Super Admin.
+     * Attendance approval can be handled by both direct managers and division supervisors.
+     * Other workflows fall back through direct manager, division supervisors, HRD, then Super Admin.
      *
      * @return Collection<int, User>
      */
@@ -26,9 +27,9 @@ class ApprovalService
         $employee->loadMissing('department.supervisors.user.customRole');
 
         $boss = $employee->supervisor?->user;
-        if ($boss && $boss->isActive() && $boss->isApproved() && $boss->hasPermission($permission)) {
-            return collect([$boss]);
-        }
+        $bosses = $boss && $boss->isActive() && $boss->isApproved() && $boss->hasPermission($permission)
+            ? collect([$boss])
+            : collect();
 
         $divisionSupervisors = $employee->department?->supervisors
             ->map(fn (Employee $supervisor) => $supervisor->user)
@@ -40,8 +41,19 @@ class ApprovalService
             ->unique('id_pengguna')
             ->values() ?? collect();
 
-        if ($divisionSupervisors->isNotEmpty()) {
-            return $divisionSupervisors;
+        if ($permission === 'attendance.approve') {
+            $approvers = $bosses->merge($divisionSupervisors)->unique('id_pengguna')->values();
+            if ($approvers->isNotEmpty()) {
+                return $approvers;
+            }
+        } else {
+            if ($bosses->isNotEmpty()) {
+                return $bosses;
+            }
+
+            if ($divisionSupervisors->isNotEmpty()) {
+                return $divisionSupervisors;
+            }
         }
 
         foreach (['hrd', 'super_admin'] as $role) {
@@ -104,21 +116,35 @@ class ApprovalService
 
     private function decide(Attendance $attendance, User $approver, string $decision): void
     {
-        $attendance->loadMissing('employee.user');
+        $attendance->loadMissing(['employee.user', 'employee.department.supervisors']);
 
         if (! $this->canApprove($approver, $attendance)) {
             throw new AttendanceException('Absensi ini tidak dapat Anda proses.');
+        }
+
+        $department = $attendance->employee?->department;
+        $approverEmployeeId = $approver->employee?->id_karyawan;
+        $approvedByDivision = $decision === 'approved'
+            && $department !== null
+            && $approverEmployeeId !== null
+            && $department->supervisors->contains(
+                fn (Employee $supervisor) => (int) $supervisor->id_karyawan === (int) $approverEmployeeId,
+            );
+
+        $updates = [
+            'status_persetujuan' => $decision,
+            'approved_by' => $approver->id_pengguna,
+            'approved_at' => now(),
+        ];
+        if ($approvedByDivision) {
+            $updates['keterangan'] = 'Approved by '.$department->nama_departemen;
         }
 
         // Update bersyarat: jika dua penyetuju menekan bersamaan, hanya satu yang berhasil.
         $affected = Attendance::query()
             ->whereKey($attendance->getKey())
             ->where('status_persetujuan', 'pending')
-            ->update([
-                'status_persetujuan' => $decision,
-                'approved_by' => $approver->id_pengguna,
-                'approved_at' => now(),
-            ]);
+            ->update($updates);
 
         if ($affected === 0) {
             throw new AttendanceException('Absensi ini sudah diproses oleh penyetuju lain.');

@@ -3,6 +3,8 @@
 namespace Tests\Feature;
 
 use App\Models\Notifikasi;
+use App\Models\PengaturanAplikasi;
+use App\Support\WorkCalendar;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Tests\Concerns\CreatesAttendanceData;
@@ -75,6 +77,90 @@ class AttendanceApprovalTest extends TestCase
 
         $this->assertSame('approved', $a->fresh()->status_persetujuan);
         $this->assertSame('pending', $b->fresh()->status_persetujuan);
+    }
+
+    public function test_division_supervisor_and_direct_manager_can_both_approve_attendance(): void
+    {
+        $department = $this->departmentNamed('Operasional');
+        $boss = $this->makeEmployee('supervisor');
+        $divisionSupervisor = $this->makeEmployee('supervisor');
+        $staff = $this->makeEmployee('karyawan', [
+            'id_departemen' => $department->id_departemen,
+            'id_atasan' => $boss->id_karyawan,
+        ]);
+        $department->supervisors()->attach($divisionSupervisor->id_karyawan);
+
+        $divisionApproved = $this->makeAttendance($staff, '2026-06-22', '09:30:00');
+        $managerApproved = $this->makeAttendance($staff, '2026-06-23', '09:30:00');
+
+        $this->actingAs($divisionSupervisor->user)
+            ->patch(route('attendance.approve', $divisionApproved))
+            ->assertSessionHas('status');
+        $this->actingAs($boss->user)
+            ->patch(route('attendance.approve', $managerApproved))
+            ->assertSessionHas('status');
+
+        $this->assertSame('Approved by Operasional', $divisionApproved->fresh()->keterangan);
+        $this->assertNull($managerApproved->fresh()->keterangan);
+        $this->assertSame('approved', $divisionApproved->fresh()->status_persetujuan);
+        $this->assertSame('approved', $managerApproved->fresh()->status_persetujuan);
+    }
+
+    public function test_super_admin_can_update_attendance_settings_and_other_roles_cannot(): void
+    {
+        $admin = $this->makeEmployee('super_admin');
+        $hrd = $this->makeEmployee('hrd');
+        PengaturanAplikasi::setValue('work_schedule', [
+            'work_start' => '09:00',
+            'work_end' => '16:00',
+            'work_days' => [1, 2, 3, 4, 5],
+            'early_minutes' => 30,
+            'late_tolerance_minutes' => 5,
+        ]);
+
+        $this->actingAs($admin->user)
+            ->get(route('attendance.index'))
+            ->assertOk()
+            ->assertSee('Atur Jam Kerja');
+        $this->actingAs($admin->user)
+            ->get(route('settings.work'))
+            ->assertOk()
+            ->assertSee('Toleransi Keterlambatan');
+
+        $this->actingAs($hrd->user)
+            ->get(route('attendance.index'))
+            ->assertOk()
+            ->assertDontSee('Atur Jam Kerja');
+
+        $this->actingAs($admin->user)
+            ->put(route('settings.attendance.update'), [
+                'work_start' => '08:30',
+                'late_tolerance_minutes' => '15',
+            ])
+            ->assertSessionHas('success');
+
+        $settings = WorkCalendar::settings();
+        $this->assertSame('08:30', $settings['work_start']);
+        $this->assertSame(15, $settings['late_tolerance_minutes']);
+        $this->assertSame('16:00', $settings['work_end']);
+
+        $this->actingAs($hrd->user)
+            ->put(route('settings.attendance.update'), [
+                'work_start' => '08:00',
+                'late_tolerance_minutes' => 0,
+            ])
+            ->assertForbidden();
+
+        $this->actingAs($admin->user)
+            ->put(route('settings.work.update'), [
+                'work_start' => '08:30',
+                'work_end' => '16:00',
+                'work_days' => [1, 2, 3, 4, 5],
+                'early_minutes' => 30,
+            ])
+            ->assertSessionHas('success');
+
+        $this->assertSame(15, WorkCalendar::settings()['late_tolerance_minutes']);
     }
 
     public function test_nobody_can_decide_their_own_attendance(): void
