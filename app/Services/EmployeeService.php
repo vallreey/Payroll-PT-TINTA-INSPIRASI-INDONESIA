@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Employee;
 use App\Models\LeaveSetting;
 use App\Models\User;
+use App\Models\UserRole;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -33,19 +34,23 @@ class EmployeeService
 
         try {
             return DB::transaction(function () use ($actor, $data, $path) {
+                $customRole = UserRole::query()->where('slug', $data['role'] ?? '')->where('is_builtin', false)->first();
+                $role = $customRole ? 'karyawan' : ($data['role'] ?? 'karyawan');
+
                 // Akun dibuat oleh pengelola, jadi tidak perlu antre persetujuan registrasi
                 $user = User::create([
                     'username' => $data['username'] ?? null,
                     'email' => $data['email'],
                     'password' => $data['password'],
-                    'role' => $data['role'],
+                    'role' => $role,
+                    'id_role' => $customRole?->id_role,
                     'status' => 'aktif',
                     'status_persetujuan' => 'approved',
                     'approved_by' => $actor->id_pengguna,
                     'approved_at' => now(),
                 ]);
 
-                $annualQuota = $data['kuota_cuti_tahunan'] ?? LeaveSetting::current()->annualQuotaForRole($user->role);
+                $annualQuota = $data['kuota_cuti_tahunan'] ?? LeaveSetting::current()->annualQuotaForRole($user->assignedRoleSlug());
 
                 return Employee::create($this->attributes($data) + [
                     'id_pengguna' => $user->id_pengguna,
@@ -68,7 +73,17 @@ class EmployeeService
         $new = $ktp ? $this->storeKtp($ktp) : null;
 
         try {
-            DB::transaction(fn () => $employee->update($this->attributes($data) + ($new ? ['dokumen_ktp' => $new] : [])));
+            DB::transaction(function () use ($employee, $data, $new): void {
+                $employee->update($this->attributes($data) + ($new ? ['dokumen_ktp' => $new] : []));
+
+                if (array_key_exists('role', $data)) {
+                    $customRole = UserRole::query()->where('slug', $data['role'])->where('is_builtin', false)->first();
+                    $employee->user?->update([
+                        'role' => $customRole ? 'karyawan' : $data['role'],
+                        'id_role' => $customRole?->id_role,
+                    ]);
+                }
+            });
         } catch (Throwable $e) {
             $this->deleteFile($new);
             throw $e;

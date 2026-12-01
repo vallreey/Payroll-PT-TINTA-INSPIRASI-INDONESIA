@@ -5,29 +5,21 @@
         ? asset('storage/'.ltrim($user->foto_profil, '/'))
         : $user->employee?->photo_url;
 
-    $roleLabels = [
-        'super_admin' => 'Super Admin',
-        'hrd'         => 'HRD',
-        'supervisor'  => 'Supervisor',
-        'direktur'    => 'CEO/Direktur',
-        'karyawan'    => 'Karyawan',
-    ];
-
-    $managers = ['super_admin', 'hrd', 'supervisor', 'direktur'];
-
     // 'route' = nama route. Menu yang route-nya belum dibuat tampil nonaktif,
     // lalu otomatis jadi link begitu route dengan nama tsb didaftarkan.
     $menu = [
         ['label' => 'Dashboard',          'icon' => 'dashboard',  'route' => 'dashboard',        'roles' => null],
-        ['label' => 'Absensi',            'icon' => 'attendance', 'route' => 'attendance.index', 'roles' => null],
-        ['label' => 'Karyawan',           'icon' => 'employees',  'route' => 'employees.index',  'roles' => $managers],
-        ['label' => 'Penggajian',         'icon' => 'payroll',    'route' => 'payroll.index',    'roles' => null],
-        ['label' => 'Izin & Cuti',        'icon' => 'leave',      'route' => 'leaves.index',     'roles' => null],
-        ['label' => 'Tracking Lokasi',    'icon' => 'tracking',   'route' => 'tracking.index',   'roles' => null],
+        ['label' => 'Absensi',            'icon' => 'attendance', 'route' => 'attendance.index', 'permission' => 'attendance.view'],
+        ['label' => 'Karyawan',           'icon' => 'employees',  'route' => 'employees.index',  'permission' => 'employees.view'],
+        ['label' => 'Penggajian',         'icon' => 'payroll',    'route' => 'payroll.index',    'permission' => 'payroll.view'],
+        ['label' => 'Izin & Cuti',        'icon' => 'leave',      'route' => 'leaves.index',     'permission' => 'leaves.view'],
+        ['label' => 'Tracking Lokasi',    'icon' => 'tracking',   'route' => 'tracking.index',   'permission' => 'tracking.view'],
         ['label' => 'Manajemen Pengguna', 'icon' => 'users',      'route' => 'users.index',      'roles' => ['super_admin']],
     ];
 
-    $menu = array_filter($menu, fn ($m) => $m['roles'] === null || in_array($user->role, $m['roles'], true));
+    $menu = array_filter($menu, fn ($m) => isset($m['permission'])
+        ? $user->hasPermission($m['permission'])
+        : ($m['roles'] === null || in_array($user->role, $m['roles'], true)));
     $hasRoute = fn (string $name) => \Illuminate\Support\Facades\Route::has($name);
 @endphp
 <!DOCTYPE html>
@@ -86,6 +78,7 @@
                     $ready  = $hasRoute($item['route']);
                     $active = $ready && (
                         request()->routeIs($item['route']) ||
+                        ($item['route'] === 'users.index' && request()->routeIs('users.*')) ||
                         ($item['route'] === 'settings.index' && request()->routeIs('settings.*'))
                     );
                 @endphp
@@ -221,7 +214,7 @@
                          class="absolute right-0 z-50 mt-2 max-h-[min(80vh,36rem)] w-64 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-xl bg-white p-2 shadow-xl ring-1 ring-gray-200">
                         <div class="px-3 py-2">
                             <p class="truncate text-sm font-semibold text-[#1A1B23]">{{ $user->nama_tampil }}</p>
-                            <p class="text-xs text-[#64748B]">{{ $roleLabels[$user->role] ?? $user->role }}</p>
+                            <p class="text-xs text-[#64748B]">{{ $user->role_label }}</p>
                         </div>
                         <a href="{{ route('profile.edit') }}"
                             class="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm text-gray-700 hover:bg-gray-50">
@@ -328,13 +321,16 @@
         </main>
     </div>
 
+    @php
+        $quickMenu = array_filter([
+            ['label' => 'Beranda', 'icon' => 'dashboard', 'route' => 'dashboard', 'permission' => null],
+            ['label' => 'Absensi', 'icon' => 'attendance', 'route' => 'attendance.index', 'permission' => 'attendance.view'],
+            ['label' => 'Gaji', 'icon' => 'payroll', 'route' => 'payroll.index', 'permission' => 'payroll.view'],
+            ['label' => 'Izin/Cuti', 'icon' => 'leave', 'route' => 'leaves.index', 'permission' => 'leaves.view'],
+        ], fn ($item) => $item['permission'] === null || $user->hasPermission($item['permission']));
+    @endphp
     <nav aria-label="Navigasi cepat mobile" class="mobile-bottom-nav fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 gap-1 border-t border-[#E2E8F0] bg-white px-1.5 py-1.5 lg:hidden">
-        @foreach ([
-            ['label' => 'Beranda', 'icon' => 'dashboard', 'route' => 'dashboard'],
-            ['label' => 'Absensi', 'icon' => 'attendance', 'route' => 'attendance.index'],
-            ['label' => 'Gaji', 'icon' => 'payroll', 'route' => 'payroll.index'],
-            ['label' => 'Izin/Cuti', 'icon' => 'leave', 'route' => 'leaves.index'],
-        ] as $item)
+        @foreach ($quickMenu as $item)
             @php
                 $active = request()->routeIs($item['route']);
             @endphp

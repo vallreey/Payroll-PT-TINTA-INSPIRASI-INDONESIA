@@ -24,7 +24,7 @@ class LeaveQuotaService
                 ->chunkById(200, function ($employees) use ($year, $settings, &$resetCount): void {
                     foreach ($employees as $employee) {
                         $employee->update([
-                            'sisa_cuti' => $employee->kuota_cuti_tahunan ?? $settings->annualQuotaForRole($employee->user?->role),
+                            'sisa_cuti' => $employee->kuota_cuti_tahunan ?? $settings->annualQuotaForRole($employee->user?->assignedRoleSlug()),
                             'tahun_kuota_cuti' => $year,
                         ]);
                         $resetCount++;

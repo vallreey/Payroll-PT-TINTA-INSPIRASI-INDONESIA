@@ -240,23 +240,16 @@ class DashboardController extends Controller
     // =====================================================================
 
     /**
-     * Karyawan yang boleh dilihat user ini:
-     * Super Admin / HRD / Direktur = semua karyawan aktif (akun aktif & disetujui);
-     * Supervisor = hanya bawahan langsungnya.
+     * Dashboard uses the same visibility scope as other employee-facing features.
      */
     private function scopedEmployees(User $user): Builder
     {
-        $query = Employee::query()
+        return Employee::query()
+            ->visibleTo($user)
             ->where('tbl_karyawan.status', 'aktif')
             ->whereHas('user', fn (Builder $q) => $q
                 ->where('status_persetujuan', 'approved')
                 ->where('status', 'aktif'));
-
-        if ($user->isSupervisor()) {
-            $query->where('tbl_karyawan.id_atasan', $user->employee?->id_karyawan ?? 0);
-        }
-
-        return $query;
     }
 
     /**

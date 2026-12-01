@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Exceptions\AccountException;
 use App\Http\Requests\UserRequest;
 use App\Models\User;
+use App\Models\UserRole;
 use App\Services\UserService;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
@@ -20,14 +21,9 @@ class UserController extends Controller
 {
     private const PER_PAGE = 10;
 
-    // Tab/filter peran; "lainnya" = Supervisor + CEO/Direktur
-    private const ROLE_FILTERS = ['super_admin', 'hrd', 'supervisor', 'direktur', 'karyawan', 'lainnya'];
-
     private const STATUS_FILTERS = ['aktif', 'nonaktif', 'menunggu', 'ditolak'];
 
-    public function __construct(private UserService $users)
-    {
-    }
+    public function __construct(private UserService $users) {}
 
     // Daftar akun + kartu ringkasan
     public function index(Request $request): View
@@ -35,6 +31,8 @@ class UserController extends Controller
         Gate::authorize('viewAny', User::class);
 
         $filters = $this->filters($request);
+        $roleOptions = $this->roleOptions();
+        $tabs = [null => 'Semua Pengguna'] + $roleOptions + ['lainnya' => 'Lainnya'];
 
         return view('users.index', [
             'rows' => $this->query($filters)->paginate(self::PER_PAGE)->withQueryString(),
@@ -42,6 +40,8 @@ class UserController extends Controller
             'activeFilters' => collect([$filters['role'], $filters['status'], $filters['from'] || $filters['to']])->filter()->count(),
             'stats' => $this->stats(),
             'rangeLabel' => $this->rangeLabel($filters),
+            'roleOptions' => $roleOptions,
+            'tabs' => $tabs,
         ]);
     }
 
@@ -49,7 +49,7 @@ class UserController extends Controller
     {
         Gate::authorize('create', User::class);
 
-        return view('users.form', ['account' => null]);
+        return view('users.form', ['account' => null, 'roleOptions' => $this->roleOptions()]);
     }
 
     public function store(UserRequest $request): RedirectResponse
@@ -63,7 +63,10 @@ class UserController extends Controller
     {
         Gate::authorize('update', $user);
 
-        return view('users.form', ['account' => $user->load('employee:id_karyawan,id_pengguna,nama_lengkap')]);
+        return view('users.form', [
+            'account' => $user->load(['employee:id_karyawan,id_pengguna,nama_lengkap', 'customRole']),
+            'roleOptions' => $this->roleOptions(),
+        ]);
     }
 
     public function update(UserRequest $request, User $user): RedirectResponse
@@ -155,7 +158,7 @@ class UserController extends Controller
 
         return [
             'q' => Str::limit(trim((string) $request->query('q', '')), 100, ''),
-            'role' => is_string($role) && in_array($role, self::ROLE_FILTERS, true) ? $role : null,
+            'role' => is_string($role) && in_array($role, array_merge(array_keys($this->roleOptions()), ['lainnya']), true) ? $role : null,
             'status' => is_string($status) && in_array($status, self::STATUS_FILTERS, true) ? $status : null,
             'from' => $from,
             'to' => $to,
@@ -164,12 +167,20 @@ class UserController extends Controller
 
     private function query(array $f): Builder
     {
-        $query = User::query()->with(['employee:id_karyawan,id_pengguna,id_departemen,nama_lengkap', 'employee.department:id_departemen,nama_departemen']);
+        $query = User::query()->with([
+            'employee:id_karyawan,id_pengguna,id_departemen,nama_lengkap',
+            'employee.department:id_departemen,nama_departemen',
+            'customRole',
+        ]);
 
         if ($f['role'] === 'lainnya') {
-            $query->whereIn('role', ['supervisor', 'direktur']);
+            $query->whereNull('id_role')->whereIn('role', ['supervisor', 'direktur']);
         } elseif ($f['role']) {
-            $query->where('role', $f['role']);
+            if (array_key_exists($f['role'], User::ROLES)) {
+                $query->whereNull('id_role')->where('role', $f['role']);
+            } else {
+                $query->whereHas('customRole', fn (Builder $role) => $role->where('slug', $f['role']));
+            }
         }
 
         // Status mengikuti label tampilan (User::display_status)
@@ -222,6 +233,14 @@ class UserController extends Controller
             'menunggu' => (int) $row->menunggu, 'menunggu_pct' => $percent((int) $row->menunggu),
             'ditolak' => (int) $row->ditolak,
         ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function roleOptions(): array
+    {
+        return User::ROLES + UserRole::query()->where('is_builtin', false)->orderBy('nama_role')->pluck('nama_role', 'slug')->all();
     }
 
     // Teks tombol rentang tanggal di pojok kanan atas

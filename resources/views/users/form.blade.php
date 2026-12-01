@@ -1,6 +1,4 @@
 @php
-    use App\Models\User;
-
     // Mode: buat akun (account null) atau ubah akun
     $editing = $account !== null;
     $isSelf = $editing && $account->is(auth()->user());
@@ -39,7 +37,7 @@
         {{-- ================= DATA AKUN ================= --}}
         {{-- x-data: kolom karyawan hanya tampil bila peran bukan Super Admin (saat membuat akun) --}}
         <form method="POST" action="{{ $editing ? route('users.update', $account) : route('users.store') }}" novalidate
-              x-data="{ role: '{{ old('role', $account?->role ?? 'karyawan') }}' }" class="space-y-6">
+              x-data="{ role: '{{ old('role', $account?->assignedRoleSlug() ?? 'karyawan') }}' }" class="space-y-6">
             @csrf
             @if ($editing) @method('PUT') @endif
 
@@ -50,12 +48,12 @@
                     <x-field name="role" label="Peran" required>
                         @if ($isSelf)
                             {{-- Peran sendiri tidak bisa diubah: tampil saja, dikirim lewat input tersembunyi --}}
-                            <input type="hidden" name="role" value="{{ $account->role }}">
-                            <p class="flex h-11 items-center rounded-lg border border-gray-200 bg-gray-50 px-3 text-sm text-gray-600">{{ User::ROLES[$account->role] }}</p>
+                            <input type="hidden" name="role" value="{{ $account->assignedRoleSlug() }}">
+                            <p class="flex h-11 items-center rounded-lg border border-gray-200 bg-gray-50 px-3 text-sm text-gray-600">{{ $account->role_label }}</p>
                         @else
                             <div class="relative">
                                 <select id="role" name="role" x-model="role" class="{{ $select }}">
-                                    @foreach (User::ROLES as $value => $label)
+                                    @foreach ($roleOptions as $value => $label)
                                         <option value="{{ $value }}">{{ $label }}</option>
                                     @endforeach
                                 </select>

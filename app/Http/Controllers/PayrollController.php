@@ -23,12 +23,7 @@ class PayrollController extends Controller
 {
     private const STATUS_FILTERS = ['draft', 'pending_approval', 'approved', 'rejected', 'paid'];
 
-    /** Peran yang melihat kartu ringkasan seluruh perusahaan. */
-    private const SUMMARY_ROLES = ['super_admin', 'hrd', 'direktur'];
-
-    public function __construct(private PayrollService $payroll)
-    {
-    }
+    public function __construct(private PayrollService $payroll) {}
 
     public function index(Request $request): View
     {
@@ -49,7 +44,7 @@ class PayrollController extends Controller
                 $q->whereHas('employee', fn (Builder $e) => $e->where('nama_lengkap', 'like', $like)->orWhere('nik', 'like', $like));
             })
             // Yang menunggu persetujuan tampil lebih dulu bagi penyetuju.
-            ->when($user->isApprover(), fn (Builder $q) => $q->orderByRaw("CASE WHEN tbl_penggajian.status = 'pending_approval' THEN 0 ELSE 1 END"))
+            ->when($user->hasPermission('payroll.approve'), fn (Builder $q) => $q->orderByRaw("CASE WHEN tbl_penggajian.status = 'pending_approval' THEN 0 ELSE 1 END"))
             ->orderBy('tbl_penggajian.id_penggajian')
             ->paginate(config('payroll.per_page', 10))
             ->withQueryString();
@@ -76,8 +71,8 @@ class PayrollController extends Controller
             'permissions' => $permissions,
             'filters' => $filters,
             'activeFilters' => collect([$filters['division'], $filters['status']])->filter()->count(),
-            'departments' => $user->isApprover() ? Department::query()->orderBy('nama_departemen')->get(['id_departemen', 'nama_departemen']) : collect(),
-            'summary' => in_array($user->role, self::SUMMARY_ROLES, true) ? $this->summary($bulan, $tahun) : null,
+            'departments' => $user->hasPermission('payroll.approve') ? Department::query()->orderBy('nama_departemen')->get(['id_departemen', 'nama_departemen']) : collect(),
+            'summary' => $user->hasPermission('payroll.summary') ? $this->summary($bulan, $tahun) : null,
             'mine' => $mine,
             'mineClaimable' => $mine ? $this->payroll->isClaimable($mine) : false,
             'canGenerate' => $this->payroll->canManage($user),
@@ -169,7 +164,8 @@ class PayrollController extends Controller
 
     public function pay(Request $request, Payroll $payroll): RedirectResponse
     {
-        abort_unless($this->payroll->canManage($request->user()), 403);
+        $this->authorizeView($request->user(), $payroll);
+        abort_unless($request->user()->hasPermission('payroll.pay'), 403);
 
         return $this->act(fn () => $this->payroll->markPaid($payroll, $request->user()), 'Gaji ditandai sudah dibayar.');
     }
@@ -194,7 +190,7 @@ class PayrollController extends Controller
 
     private function authorizeDecision(User $user, Payroll $payroll): void
     {
-        abort_unless($user->isApprover(), 403);
+        abort_unless($user->hasPermission('payroll.approve'), 403);
         $this->authorizeView($user, $payroll);
     }
 

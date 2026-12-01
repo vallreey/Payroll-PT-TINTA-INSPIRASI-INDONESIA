@@ -22,12 +22,7 @@ use Illuminate\Support\Facades\DB;
  */
 class PayrollService
 {
-    /** Peran yang boleh membuat (generate) dan menandai gaji sebagai dibayar. */
-    public const MANAGER_ROLES = ['super_admin', 'hrd'];
-
-    public function __construct(private ApprovalService $approvals, private NotificationService $notifications)
-    {
-    }
+    public function __construct(private ApprovalService $approvals, private NotificationService $notifications) {}
 
     public static function periodStart(int $bulan, int $tahun): CarbonImmutable
     {
@@ -41,7 +36,7 @@ class PayrollService
 
     public function canManage(User $user): bool
     {
-        return in_array($user->role, self::MANAGER_ROLES, true);
+        return $user->hasPermission('payroll.generate');
     }
 
     /** Karyawan baru boleh mengklaim setelah bulan periode berakhir, agar potongan absensi sudah final. */
@@ -59,7 +54,7 @@ class PayrollService
 
         return $payroll->status === 'pending_approval'
             && $payroll->employee !== null
-            && $this->approvals->canApproveFor($approver, $payroll->employee);
+            && $this->approvals->canApproveFor($approver, $payroll->employee, 'payroll.approve');
     }
 
     public function canPay(User $user, Payroll $payroll): bool
@@ -67,12 +62,13 @@ class PayrollService
         $payroll->loadMissing('employee');
 
         return $payroll->status === 'approved'
-            && $this->canManage($user)
+            && $user->hasPermission('payroll.pay')
+            && Employee::query()->visibleTo($user)->whereKey($payroll->id_karyawan)->exists()
             && $payroll->employee?->id_pengguna !== $user->id_pengguna;
     }
 
     /**
-     * Buat/perbarui draft gaji seluruh karyawan aktif untuk satu periode. Baris yang sudah diklaim,
+     * Buat/perbarui draft gaji karyawan aktif dalam cakupan pengguna untuk satu periode. Baris yang sudah diklaim,
      * disetujui, atau dibayar tidak disentuh.
      *
      * @return array{created: int, updated: int, locked: int, no_salary: int}
@@ -80,7 +76,7 @@ class PayrollService
     public function generate(int $bulan, int $tahun, User $actor): array
     {
         if (! $this->canManage($actor)) {
-            throw new PayrollException('Hanya Super Admin atau HRD yang dapat membuat penggajian.');
+            throw new PayrollException('Anda tidak memiliki izin untuk membuat penggajian.');
         }
 
         $start = self::periodStart($bulan, $tahun);
@@ -91,6 +87,7 @@ class PayrollService
         $result = ['created' => 0, 'updated' => 0, 'locked' => 0, 'no_salary' => 0];
 
         $employees = Employee::query()
+            ->visibleTo($actor)
             ->where('tbl_karyawan.status', 'aktif')
             ->whereHas('user', fn ($q) => $q->where('status', 'aktif')->where('status_persetujuan', 'approved'))
             ->where(fn ($q) => $q->whereNull('tanggal_masuk')->orWhere('tanggal_masuk', '<=', $start->endOfMonth()->toDateString()))
@@ -261,7 +258,7 @@ class PayrollService
 
         $payroll->refresh();
 
-        $recipients = $this->approvals->approversFor($payroll->employee)
+        $recipients = $this->approvals->approversFor($payroll->employee, 'payroll.approve')
             ->reject(fn (User $u) => $u->id_pengguna === $user->id_pengguna);
 
         if ($recipients->isNotEmpty()) {

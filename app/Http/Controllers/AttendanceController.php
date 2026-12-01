@@ -30,9 +30,7 @@ class AttendanceController extends Controller
 
     private const EXPORT_LIMIT = 5000;
 
-    public function __construct(private ApprovalService $approvals)
-    {
-    }
+    public function __construct(private ApprovalService $approvals) {}
 
     public function index(Request $request, AttendanceSummary $summary): View
     {
@@ -46,7 +44,7 @@ class AttendanceController extends Controller
             $canApprove[$attendance->id_absensi] = $this->approvals->canApprove($user, $attendance);
         }
 
-        $isManager = $user->isApprover();
+        $isManager = $user->hasPermission('attendance.approve');
         $summaryDate = $filters['date'] ?? CarbonImmutable::now()->startOfDay();
 
         return view('attendance.index', [
@@ -135,7 +133,7 @@ class AttendanceController extends Controller
 
         // 403: bukan penyetuju, tidak berhak melihat karyawan ini, atau mencoba menyetujui absensinya sendiri
         // / absensi non-bawahan (Supervisor).
-        abort_unless(in_array($user->role, ApprovalService::APPROVER_ROLES, true), 403);
+        abort_unless($user->hasPermission('attendance.approve'), 403);
         $this->authorizeView($user, $attendance);
 
         if ($attendance->status_persetujuan !== 'pending') {
@@ -172,7 +170,7 @@ class AttendanceController extends Controller
             if (preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $raw, $m) && checkdate((int) $m[2], (int) $m[3], (int) $m[1])) {
                 $date = CarbonImmutable::createFromFormat('Y-m-d', $raw)->startOfDay();
             }
-        } elseif ($user->isApprover()) {
+        } elseif ($user->hasPermission('attendance.approve')) {
             $date = CarbonImmutable::now()->startOfDay();
         }
 
@@ -217,7 +215,7 @@ class AttendanceController extends Controller
         };
 
         // Penyetuju melihat yang menunggu persetujuan lebih dulu.
-        if ($user->isApprover()) {
+        if ($user->hasPermission('attendance.approve')) {
             $query->orderByRaw("CASE WHEN tbl_absensi.status_persetujuan = 'pending' THEN 0 ELSE 1 END");
         }
 

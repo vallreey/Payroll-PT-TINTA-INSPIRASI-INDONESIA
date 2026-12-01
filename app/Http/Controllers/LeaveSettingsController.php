@@ -7,6 +7,7 @@ use App\Models\LeaveCategory;
 use App\Models\LeaveSetting;
 use App\Models\LeaveType;
 use App\Models\User;
+use App\Models\UserRole;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -28,7 +29,7 @@ class LeaveSettingsController extends Controller
             'settings' => LeaveSetting::current(),
             'types' => $types->where('aktif', true)->values(),
             'inactiveTypes' => $types->where('aktif', false)->values(),
-            'roles' => User::ROLES,
+            'roles' => User::ROLES + UserRole::query()->where('is_builtin', false)->orderBy('nama_role')->pluck('nama_role', 'slug')->all(),
             'employees' => $employees,
             'customQuotaEmployees' => $employees->filter(fn (Employee $employee) => $employee->kuota_cuti_tahunan !== null),
         ]);
@@ -41,7 +42,7 @@ class LeaveSettingsController extends Controller
             'batas_hari_mundur' => ['required', 'integer', 'min:0', 'max:365'],
             'batas_rentang_hari' => ['required', 'integer', 'min:1', 'max:365'],
             'ukuran_dokumen_maks_kb' => ['required', 'integer', 'min:1', 'max:20480'],
-            'kuota_berdasarkan_role' => ['sometimes', 'nullable', 'array:'.implode(',', array_keys(User::ROLES))],
+            'kuota_berdasarkan_role' => ['sometimes', 'nullable', 'array:'.implode(',', $this->roleKeys())],
             'kuota_berdasarkan_role.*' => ['nullable', 'integer', 'min:0', 'max:365'],
         ]);
 
@@ -60,7 +61,7 @@ class LeaveSettingsController extends Controller
     public function storeRoleQuota(Request $request): RedirectResponse
     {
         $data = $request->validate([
-            'role' => ['required', Rule::in(array_keys(User::ROLES))],
+            'role' => ['required', Rule::in($this->roleKeys())],
             'kuota' => ['required', 'integer', 'min:0', 'max:365'],
         ]);
 
@@ -83,6 +84,14 @@ class LeaveSettingsController extends Controller
         $settings->update(['kuota_berdasarkan_role' => $roleQuotas]);
 
         return back()->with('status', 'Kuota khusus role dihapus.');
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function roleKeys(): array
+    {
+        return array_merge(array_keys(User::ROLES), UserRole::query()->where('is_builtin', false)->pluck('slug')->all());
     }
 
     public function storeEmployeeQuota(Request $request): RedirectResponse

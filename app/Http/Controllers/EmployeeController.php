@@ -7,6 +7,7 @@ use App\Models\Department;
 use App\Models\Employee;
 use App\Models\LeaveSetting;
 use App\Models\User;
+use App\Models\UserRole;
 use App\Services\EmployeeService;
 use App\Support\SimpleXlsx;
 use Carbon\CarbonImmutable;
@@ -160,7 +161,7 @@ class EmployeeController extends Controller
     {
         $supervisors = Employee::query()
             ->where('tbl_karyawan.status', 'aktif')
-            ->whereHas('user', fn (Builder $q) => $q->whereIn('role', ['supervisor', 'hrd', 'direktur', 'super_admin']))
+            ->whereHas('user', fn (Builder $q) => $q->where('status', 'aktif')->where('status_persetujuan', 'approved'))
             ->when($employee, fn (Builder $q) => $q->whereKeyNot($employee->getKey()))
             ->orderBy('nama_lengkap')
             ->get(['id_karyawan', 'nama_lengkap', 'jabatan']);
@@ -170,6 +171,13 @@ class EmployeeController extends Controller
             'departments' => Department::query()->orderBy('nama_departemen')->get(['id_departemen', 'nama_departemen']),
             'supervisors' => $supervisors,
             'canChooseRole' => Gate::allows('chooseRole', Employee::class),
+            'canChangeRole' => Gate::allows('chooseRole', Employee::class)
+                && ! ($employee?->user?->isSuperAdmin() ?? false),
+            'roleOptions' => array_filter(
+                User::ROLES + UserRole::query()->where('is_builtin', false)->orderBy('nama_role')->pluck('nama_role', 'slug')->all(),
+                fn (string $label, string $role) => $role !== 'super_admin',
+                ARRAY_FILTER_USE_BOTH,
+            ),
             'defaultLeaveQuota' => LeaveSetting::current()->kuota_tahunan_default,
         ];
     }

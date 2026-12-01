@@ -29,7 +29,7 @@
 
     <x-slot:heading>
         <h1 class="font-display truncate text-base font-semibold text-[#1A1B23] sm:text-xl lg:text-2xl">Penggajian</h1>
-        <p class="mt-0.5 truncate text-xs text-[#64748B]">{{ $user->isApprover() ? 'Kelola data gaji karyawan' : 'Data gaji saya' }}</p>
+        <p class="mt-0.5 truncate text-xs text-[#64748B]">{{ $user->hasPermission('payroll.approve') ? 'Kelola data gaji karyawan' : 'Data gaji saya' }}</p>
     </x-slot:heading>
 
     @if (session('status'))
@@ -114,7 +114,7 @@
             <div class="flex items-center justify-between gap-2">
                 <h2 id="payroll-heading" class="font-display truncate text-base font-semibold text-[#1A1B23]">Daftar Penggajian <span class="text-xs font-normal text-[#64748B]">· {{ $periodLabel }}</span></h2>
                 <span class="inline-flex shrink-0 items-center gap-1 rounded border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-1 text-xs font-medium tabular-nums text-[#64748B] lg:hidden" title="Jumlah filter aktif">
-                    <x-icon name="filter" size="size-3.5" /> {{ $activeFilters }}/{{ $user->isApprover() ? 2 : 1 }}
+                    <x-icon name="filter" size="size-3.5" /> {{ $activeFilters }}/{{ $user->hasPermission('payroll.approve') ? 2 : 1 }}
                 </span>
             </div>
 
@@ -126,8 +126,8 @@
                     <input id="pay-search" type="search" name="q" value="{{ $filters['q'] }}" maxlength="100" placeholder="Search"
                            class="h-10 w-full rounded border border-[#E2E8F0] bg-white pl-9 pr-3 text-sm text-[#1A1B23] placeholder-[#64748B] focus:border-[#1D4ED8] focus:outline-none focus:ring-1 focus:ring-[#1D4ED8] lg:text-xs">
                 </div>
-                <div class="grid {{ $user->isApprover() ? 'grid-cols-2' : 'grid-cols-1' }} gap-2.5 lg:contents">
-                    @if ($user->isApprover())
+                <div class="grid {{ $user->hasPermission('payroll.approve') ? 'grid-cols-2' : 'grid-cols-1' }} gap-2.5 lg:contents">
+                    @if ($user->hasPermission('payroll.approve'))
                         <div class="relative min-w-0">
                             <label for="pay-division" class="sr-only">Divisi</label>
                             <select id="pay-division" name="division" @change="$el.form.requestSubmit()"
@@ -153,7 +153,7 @@
                     </div>
                 </div>
                 <span class="hidden h-10 items-center gap-2 rounded border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-xs font-medium tabular-nums text-[#64748B] lg:flex" title="Jumlah filter aktif">
-                    <x-icon name="filter" size="size-4" /> {{ $activeFilters }}/{{ $user->isApprover() ? 2 : 1 }}
+                    <x-icon name="filter" size="size-4" /> {{ $activeFilters }}/{{ $user->hasPermission('payroll.approve') ? 2 : 1 }}
                 </span>
             </form>
 

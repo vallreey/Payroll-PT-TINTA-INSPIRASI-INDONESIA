@@ -18,9 +18,6 @@
         'ditolak' => ['Ditolak', 'border-[#FFDAD6] bg-[#FFDAD6] text-[#93000A]'],
     ];
 
-    // Tab peran di atas tabel
-    $tabs = [null => 'Semua Pengguna', 'super_admin' => 'Super Admin', 'karyawan' => 'Karyawan', 'hrd' => 'HRD', 'lainnya' => 'Lainnya'];
-
     // Query dasar untuk tautan tab: semua filter kecuali peran dan halaman
     $base = request()->except(['role', 'page']);
     $tabUrl = fn (?string $role) => route('users.index', array_filter($base + ['role' => $role], fn ($v) => $v !== null && $v !== ''));
@@ -104,12 +101,26 @@
         {{-- Judul + tombol tambah + filter --}}
         <div class="flex items-center justify-between gap-3">
             <h2 id="users-heading" class="font-display text-base font-semibold text-[#1A1B23]">Data Pengguna</h2>
-            <a href="{{ route('users.create') }}"
-               class="inline-flex items-center gap-1.5 rounded bg-[#1D4ED8] px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1D4ED8]">
-                <x-icon name="plus" size="size-4" />
-                <span class="sm:hidden">Tambah</span>
-                <span class="hidden sm:inline">Buat Akun</span>
-            </a>
+            <div class="flex flex-wrap items-center justify-end gap-2">
+                <a href="{{ route('users.roles.index') }}"
+                   class="inline-flex items-center gap-1.5 rounded border border-[#CBD5E1] bg-white px-3 py-1.5 text-xs font-semibold text-[#334155] hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1D4ED8]">
+                    Kelola Role
+                </a>
+                <a href="{{ route('users.departments.index') }}"
+                   class="inline-flex items-center gap-1.5 rounded border border-[#CBD5E1] bg-white px-3 py-1.5 text-xs font-semibold text-[#334155] hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1D4ED8]">
+                    Kelola Divisi
+                </a>
+                <a href="{{ route('users.structure.index') }}"
+                   class="inline-flex items-center gap-1.5 rounded border border-[#CBD5E1] bg-white px-3 py-1.5 text-xs font-semibold text-[#334155] hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1D4ED8]">
+                    Atur Atasan
+                </a>
+                <a href="{{ route('users.create') }}"
+                   class="inline-flex items-center gap-1.5 rounded bg-[#1D4ED8] px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1D4ED8]">
+                    <x-icon name="plus" size="size-4" />
+                    <span class="sm:hidden">Tambah</span>
+                    <span class="hidden sm:inline">Buat Akun</span>
+                </a>
+            </div>
         </div>
 
         <form method="GET" action="{{ route('users.index') }}" role="search" class="mt-4 flex flex-col gap-2.5 lg:flex-row lg:flex-wrap lg:items-center lg:gap-3">
@@ -132,7 +143,7 @@
                         <select id="user-role" name="role" @change="$el.form.requestSubmit()"
                                 class="h-10 w-full appearance-none rounded border border-[#E2E8F0] bg-white pl-3 pr-8 text-xs text-[#1A1B23] focus:border-[#1D4ED8] focus:outline-none focus:ring-1 focus:ring-[#1D4ED8] lg:w-36">
                             <option value="">Semua Role</option>
-                            @foreach (User::ROLES as $value => $label)
+                            @foreach ($roleOptions as $value => $label)
                                 <option value="{{ $value }}" @selected($filters['role'] === $value)>{{ $label }}</option>
                             @endforeach
                         </select>
@@ -192,7 +203,7 @@
                         </p>
                     </div>
                     <div class="flex shrink-0 items-center gap-1.5">
-                        <span class="rounded border px-2 py-1 text-xs font-medium {{ $roleStyle[$u->role] }}">{{ User::ROLES[$u->role] }}</span>
+                        <span class="rounded border px-2 py-1 text-xs font-medium {{ $roleStyle[$u->assignedRoleSlug()] ?? 'border-[#E2E8F0] bg-white text-[#334155]' }}">{{ $u->role_label }}</span>
                         <x-row-menu label="Aksi untuk {{ $u->nama_tampil }}" icon-only>
                             <a href="{{ route('users.edit', $u) }}" class="flex items-center gap-2 rounded-lg px-3 py-2 text-xs text-gray-700 hover:bg-gray-50">
                                 <x-icon name="pencil" size="size-4" /> Edit akun
@@ -267,7 +278,7 @@
                                 </td>
                                 <td data-label="Email" class="max-w-[170px] truncate whitespace-nowrap px-3 py-3 text-gray-700" title="{{ $u->email }}">{{ $u->email }}</td>
                                 <td data-label="Peran" class="px-3 py-3">
-                                    <span class="inline-flex whitespace-nowrap rounded-md border px-2.5 py-1 text-xs font-medium {{ $roleStyle[$u->role] }}">{{ User::ROLES[$u->role] }}</span>
+                                    <span class="inline-flex whitespace-nowrap rounded-md border px-2.5 py-1 text-xs font-medium {{ $roleStyle[$u->assignedRoleSlug()] ?? 'border-[#E2E8F0] bg-white text-[#334155]' }}">{{ $u->role_label }}</span>
                                 </td>
                                 <td data-label="Divisi" class="whitespace-nowrap px-3 py-3 text-gray-700">{{ $u->employee?->department?->nama_departemen ?? '-' }}</td>
                                 <td data-label="Status" class="px-3 py-3">

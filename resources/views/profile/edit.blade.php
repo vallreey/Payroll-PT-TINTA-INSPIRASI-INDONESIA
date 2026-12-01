@@ -125,7 +125,7 @@
 
                         <input
                             type="text"
-                            value="{{ \App\Models\User::ROLES[$user->role] ?? $user->role }}"
+                            value="{{ $user->role_label }}"
                             readonly
                             class="h-11 w-full rounded-lg border border-gray-200 bg-gray-50 px-3 text-sm text-gray-500"
                         >

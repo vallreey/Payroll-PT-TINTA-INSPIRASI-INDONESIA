@@ -6,6 +6,92 @@ window.Alpine = Alpine
 Alpine.start()
 initializeProfilePhotoCropper()
 
+function initializeStructureSearch() {
+    const form = document.querySelector('[data-structure-search]')
+    const input = form?.querySelector('input[name="q"]')
+    const results = document.querySelector('[data-search-results]')
+    const count = form?.querySelector('[data-search-count]')
+
+    if (!(form instanceof HTMLFormElement) || !(input instanceof HTMLInputElement) || !results || !count) {
+        return
+    }
+
+    let timer
+    let requestController
+
+    const search = async () => {
+        requestController?.abort()
+        const controller = new AbortController()
+        requestController = controller
+        const term = input.value.trim()
+        const url = new URL(form.action, window.location.origin)
+
+        if (term) {
+            url.searchParams.set('q', term)
+        } else {
+            url.searchParams.delete('q')
+        }
+        url.searchParams.delete('page')
+        count.textContent = 'Mencari...'
+        results.setAttribute('aria-busy', 'true')
+
+        try {
+            const response = await fetch(url, {
+                headers: {
+                    Accept: 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest',
+                },
+                signal: controller.signal,
+            })
+
+            if (!response.ok) {
+                throw new Error(`Pencarian gagal (${response.status}).`)
+            }
+
+            const payload = await response.json()
+            if (typeof payload.html !== 'string' || typeof payload.count !== 'number') {
+                throw new Error('Respons pencarian tidak valid.')
+            }
+            if (input.value.trim() !== term) {
+                return
+            }
+
+            results.innerHTML = payload.html
+            count.textContent = `${payload.count} karyawan ditemukan`
+            window.history.replaceState(null, '', `${url.pathname}${url.search}`)
+        } catch (error) {
+            if (error.name === 'AbortError') {
+                return
+            }
+
+            console.error('Pencarian Atasan & Persetujuan gagal.', error)
+            count.textContent = 'Pencarian gagal. Silakan coba lagi.'
+        } finally {
+            if (requestController === controller) {
+                results.removeAttribute('aria-busy')
+            }
+        }
+    }
+
+    input.addEventListener('input', () => {
+        window.clearTimeout(timer)
+        requestController?.abort()
+        timer = window.setTimeout(search, 300)
+    })
+
+    form.addEventListener('submit', (event) => {
+        event.preventDefault()
+        window.clearTimeout(timer)
+        search()
+    })
+}
+
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initializeStructureSearch, { once: true })
+} else {
+    initializeStructureSearch()
+}
+
 const STORAGE_KEY = 'payroll_accessibility_settings'
 
 const defaultSettings = {

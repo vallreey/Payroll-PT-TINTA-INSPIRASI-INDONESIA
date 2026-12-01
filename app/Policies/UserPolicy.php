@@ -18,6 +18,21 @@ class UserPolicy
         return $this->admin($actor);
     }
 
+    public function manageStructure(User $actor): bool
+    {
+        return $this->admin($actor);
+    }
+
+    public function manageDepartments(User $actor): bool
+    {
+        return $this->admin($actor);
+    }
+
+    public function manageRoles(User $actor): bool
+    {
+        return $this->admin($actor);
+    }
+
     public function create(User $actor): bool
     {
         return $this->admin($actor);

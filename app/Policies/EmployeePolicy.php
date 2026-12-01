@@ -8,21 +8,12 @@ use App\Models\User;
 /** Hak akses data karyawan. Ditemukan otomatis oleh Laravel (nama Employee -> EmployeePolicy). */
 class EmployeePolicy
 {
-    // Peran yang boleh membuka halaman Karyawan
-    private const VIEWERS = ['super_admin', 'hrd', 'direktur', 'supervisor'];
-
-    // Peran yang boleh mengubah data (termasuk gaji dan akun login)
-    private const MANAGERS = ['super_admin', 'hrd'];
-
-    // Peran yang boleh melihat data sensitif (gaji, rekening, scan KTP)
-    private const SENSITIVE = ['super_admin', 'hrd', 'direktur'];
-
     public function viewAny(User $user): bool
     {
-        return in_array($user->role, self::VIEWERS, true);
+        return $user->hasPermission('employees.view');
     }
 
-    // Boleh melihat bila peran sesuai dan karyawan ada dalam jangkauannya (Supervisor: bawahan + dirinya)
+    // Boleh melihat bila peran sesuai dan karyawan ada dalam cakupan organisasi pengguna.
     public function view(User $user, Employee $employee): bool
     {
         return $this->viewAny($user)
@@ -31,12 +22,13 @@ class EmployeePolicy
 
     public function create(User $user): bool
     {
-        return in_array($user->role, self::MANAGERS, true);
+        return $user->hasPermission('employees.create');
     }
 
     public function update(User $user, Employee $employee): bool
     {
-        return in_array($user->role, self::MANAGERS, true);
+        return $user->hasPermission('employees.update')
+            && Employee::query()->visibleTo($user)->whereKey($employee->getKey())->exists();
     }
 
     // Aktif/nonaktifkan: hanya pengelola, dan tidak boleh untuk akun sendiri
@@ -47,10 +39,10 @@ class EmployeePolicy
 
     public function viewSensitive(User $user): bool
     {
-        return in_array($user->role, self::SENSITIVE, true);
+        return $user->hasPermission('employees.sensitive');
     }
 
-    // Hanya Super Admin yang boleh menentukan peran akun saat membuat karyawan baru
+    // Hanya Super Admin yang boleh menentukan atau mengubah peran akun karyawan
     public function chooseRole(User $user): bool
     {
         return $user->isSuperAdmin();
