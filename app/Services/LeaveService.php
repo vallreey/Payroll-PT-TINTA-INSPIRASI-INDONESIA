@@ -241,7 +241,11 @@ class LeaveService
             'Pengajuan '.strtolower($label).' baru',
             "{$employee->nama_lengkap} mengajukan {$label} ({$range}). Menunggu persetujuan Anda.",
             $leave->jenis === 'cuti' ? 'cuti' : 'izin',
-            route('leaves.index', [], false),
+            route('leaves.index', [
+                'tab' => 'terbaru',
+                'date' => $leave->tanggal_mulai->toDateString(),
+                'q' => $employee->nik,
+            ], false),
         );
     }
 
@@ -264,7 +268,11 @@ class LeaveService
             ucfirst($label).' '.$kata,
             $message,
             $leave->jenis === 'cuti' ? 'cuti' : 'izin',
-            route('leaves.index', [], false),
+            route('leaves.index', [
+                'tab' => $decision === 'approved' ? 'disetujui' : 'ditolak',
+                'date' => $leave->tanggal_mulai->toDateString(),
+                'q' => $leave->employee->nik,
+            ], false),
         );
     }
 

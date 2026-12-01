@@ -86,10 +86,109 @@ function initializeStructureSearch() {
     })
 }
 
+function initializeLivePageSearch() {
+    document.querySelectorAll('[data-live-page-search]').forEach((form) => {
+        const input = form.querySelector('input[name="q"]')
+        const results = document.querySelector(form.dataset.liveResults)
+        const pagination = document.querySelector(form.dataset.livePagination)
+        const count = document.querySelector(form.dataset.liveCount)
+
+        if (!(form instanceof HTMLFormElement) || !(input instanceof HTMLInputElement) || !results || !pagination || !count) {
+            return
+        }
+
+        let timer
+        let requestController
+
+        const search = async () => {
+            requestController?.abort()
+            const controller = new AbortController()
+            requestController = controller
+            const params = new URLSearchParams(new FormData(form))
+            params.delete('page')
+            const url = new URL(form.action, window.location.origin)
+            url.search = params.toString()
+
+            count.textContent = 'Mencari...'
+            results.setAttribute('aria-busy', 'true')
+
+            try {
+                const response = await fetch(url, {
+                    headers: {
+                        Accept: 'text/html',
+                        'X-Requested-With': 'XMLHttpRequest',
+                    },
+                    signal: controller.signal,
+                })
+
+                if (!response.ok) {
+                    throw new Error(`Pencarian gagal (${response.status}).`)
+                }
+
+                const page = new DOMParser().parseFromString(await response.text(), 'text/html')
+                const updatedResults = page.querySelector(form.dataset.liveResults)
+                const updatedPagination = page.querySelector(form.dataset.livePagination)
+
+                if (!updatedResults || !updatedPagination) {
+                    throw new Error('Respons pencarian tidak valid.')
+                }
+
+                if (requestController !== controller || input.value.trim() !== params.get('q')?.trim()) {
+                    return
+                }
+
+                results.innerHTML = updatedResults.innerHTML
+                results.dataset.resultCount = updatedResults.dataset.resultCount ?? '0'
+                pagination.innerHTML = updatedPagination.innerHTML
+                window.Alpine?.initTree(results)
+                count.textContent = `${results.dataset.resultCount} ${form.dataset.countLabel} ditemukan`
+
+                document.querySelectorAll('[data-live-search-export]').forEach((link) => {
+                    const updatedLink = page.querySelector(`[data-live-search-export="${link.dataset.liveSearchExport}"]`)
+                    if (updatedLink) {
+                        link.href = updatedLink.getAttribute('href')
+                    }
+                })
+
+                window.history.replaceState(null, '', `${url.pathname}${url.search}`)
+            } catch (error) {
+                if (error.name === 'AbortError') {
+                    return
+                }
+
+                console.error('Pencarian langsung gagal.', error)
+                count.textContent = 'Pencarian gagal. Silakan coba lagi.'
+            } finally {
+                if (requestController === controller) {
+                    results.removeAttribute('aria-busy')
+                }
+            }
+        }
+
+        input.addEventListener('input', () => {
+            window.clearTimeout(timer)
+            requestController?.abort()
+            timer = window.setTimeout(search, 300)
+        })
+
+        form.addEventListener('submit', (event) => {
+            if (document.activeElement !== input) {
+                return
+            }
+
+            event.preventDefault()
+            window.clearTimeout(timer)
+            search()
+        })
+    })
+}
+
 if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', initializeStructureSearch, { once: true })
+    document.addEventListener('DOMContentLoaded', initializeLivePageSearch, { once: true })
 } else {
     initializeStructureSearch()
+    initializeLivePageSearch()
 }
 
 const STORAGE_KEY = 'payroll_accessibility_settings'

@@ -107,7 +107,9 @@
         </div>
 
         {{-- Toolbar: pencarian, tanggal, divisi, status, ekspor --}}
-        <form method="GET" action="{{ route('employees.index') }}" role="search" class="mt-4 flex flex-col gap-2.5 lg:flex-row lg:flex-wrap lg:items-center lg:gap-3">
+        <form data-live-page-search data-live-results="#employee-search-results" data-live-pagination="#employee-search-pagination"
+              data-live-count="#employee-search-count" data-count-label="karyawan"
+              method="GET" action="{{ route('employees.index') }}" role="search" class="mt-4 flex flex-col gap-2.5 lg:flex-row lg:flex-wrap lg:items-center lg:gap-3">
             <span class="hidden h-10 items-center gap-2 rounded border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-xs font-medium tabular-nums text-[#64748B] lg:flex" title="Jumlah filter aktif (tanggal, divisi, status)">
                 <x-icon name="filter" size="size-4" /> {{ $activeFilters }}/3
             </span>
@@ -153,18 +155,21 @@
 
             {{-- Ekspor mengikuti filter yang sedang aktif --}}
             <div class="grid grid-cols-2 gap-2.5 pt-0.5 lg:contents">
-                <a href="{{ route('employees.export.xlsx', $query) }}"
+                <a data-live-search-export="xlsx" href="{{ route('employees.export.xlsx', $query) }}"
                    class="inline-flex h-10 items-center justify-center gap-1.5 rounded bg-[#DCFCE7] px-3 text-[13px] font-medium text-[#15803D] hover:bg-emerald-200/70 focus-visible:outline-2 focus-visible:outline-[#15803D]">
                     <x-icon name="excel" size="size-4" /> Export Excel
                 </a>
-                <a href="{{ route('employees.export.print', $query) }}" target="_blank" rel="noopener"
+                <a data-live-search-export="print" href="{{ route('employees.export.print', $query) }}" target="_blank" rel="noopener"
                    class="inline-flex h-10 items-center justify-center gap-1.5 rounded bg-[#FFDAD6] px-3 text-[13px] font-medium text-[#93000A] hover:bg-red-200/70 focus-visible:outline-2 focus-visible:outline-[#93000A]">
                     <x-icon name="pdf" size="size-4" /> Export PDF
                 </a>
             </div>
         </form>
 
+        <p id="employee-search-count" aria-live="polite" class="mt-2 text-xs text-[#64748B]">{{ $rows->total() }} karyawan ditemukan</p>
+
         {{-- Mobile Compact Employee Cards --}}
+        <div id="employee-search-results" data-live-page-results data-result-count="{{ $rows->total() }}">
         <div class="mt-4 flex flex-col gap-3 md:hidden">
             @forelse ($rows as $e)
                 <article class="flex flex-col gap-2.5 rounded-md border border-[#E2E8F0] p-3.5 {{ $e->status === 'nonaktif' ? 'bg-slate-50/80' : 'bg-white' }}">
@@ -313,8 +318,9 @@
                 </tbody>
             </table>
         </div>
+        </div>
 
         {{-- Pagination --}}
-        <div class="mt-4">{{ $rows->onEachSide(1)->links('components.pagination') }}</div>
+        <div id="employee-search-pagination" data-live-page-pagination class="mt-4">{{ $rows->onEachSide(1)->links('components.pagination') }}</div>
     </section>
 </x-app-layout>

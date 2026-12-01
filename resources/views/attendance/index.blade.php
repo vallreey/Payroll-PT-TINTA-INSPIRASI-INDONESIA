@@ -44,19 +44,17 @@
     $showDateColumn = $filters['date'] === null;
 @endphp
 
-@if ($rows->isNotEmpty())
-    @push('styles')
-        <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
-              integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
-        <style>
-            .attendance-evidence-map { height: 224px; }
-        </style>
-    @endpush
-    @push('scripts')
-        <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
-                integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-    @endpush
-@endif
+@push('styles')
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+          integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+    <style>
+        .attendance-evidence-map { height: 224px; }
+    </style>
+@endpush
+@push('scripts')
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+            integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+@endpush
 
 <x-app-layout title="Absensi">
 
@@ -202,7 +200,9 @@
             </span>
         </div>
 
-        <form method="GET" action="{{ route('attendance.index') }}" role="search" class="mt-4 flex flex-col gap-2.5 lg:flex-row lg:flex-wrap lg:items-center lg:gap-3">
+        <form data-live-page-search data-live-results="#attendance-search-results" data-live-pagination="#attendance-search-pagination"
+              data-live-count="#attendance-search-count" data-count-label="absensi"
+              method="GET" action="{{ route('attendance.index') }}" role="search" class="mt-4 flex flex-col gap-2.5 lg:flex-row lg:flex-wrap lg:items-center lg:gap-3">
             <span class="hidden h-10 items-center gap-2 rounded border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-xs font-medium tabular-nums text-[#64748B] lg:flex" title="Jumlah filter aktif (tanggal, divisi, status)">
                 <x-icon name="filter" size="size-4" /> {{ $activeFilters }}/{{ $isManager ? 3 : 2 }}
             </span>
@@ -249,17 +249,20 @@
             </div>
 
             <div class="grid grid-cols-2 gap-2.5 pt-0.5 lg:contents">
-                <a href="{{ route('attendance.export.xlsx', $query) }}"
+                <a data-live-search-export="xlsx" href="{{ route('attendance.export.xlsx', $query) }}"
                    class="inline-flex h-10 items-center justify-center gap-1.5 rounded bg-[#DCFCE7] px-3 text-[13px] font-medium text-[#15803D] hover:bg-emerald-200/70 focus-visible:outline-2 focus-visible:outline-[#15803D]">
                     <x-icon name="excel" size="size-4" /> Export Excel
                 </a>
-                <a href="{{ route('attendance.export.print', $query) }}" target="_blank" rel="noopener"
+                <a data-live-search-export="print" href="{{ route('attendance.export.print', $query) }}" target="_blank" rel="noopener"
                    class="inline-flex h-10 items-center justify-center gap-1.5 rounded bg-[#FFDAD6] px-3 text-[13px] font-medium text-[#93000A] hover:bg-red-200/70 focus-visible:outline-2 focus-visible:outline-[#93000A]">
                     <x-icon name="pdf" size="size-4" /> Export PDF
                 </a>
             </div>
         </form>
 
+        <p id="attendance-search-count" aria-live="polite" class="mt-2 text-xs text-[#64748B]">{{ $rows->total() }} absensi ditemukan</p>
+
+        <div id="attendance-search-results" data-live-page-results data-result-count="{{ $rows->total() }}">
         @if ($rows->isEmpty())
             <div class="mt-4 flex flex-col items-center justify-center gap-2 rounded-md border border-[#E2E8F0] bg-[#F8FAFC] p-6 text-center">
                 <x-icon name="calendar" size="size-8" class="text-[#64748B]" />
@@ -385,6 +388,7 @@
             </table>
         </div>
         @endif
+        </div>
 
         <div x-cloak x-show="evidenceOpen" x-transition.opacity
              class="fixed inset-0 z-[60] flex items-center justify-center bg-gray-900/50 p-3 sm:p-5"
@@ -496,5 +500,5 @@
         </div>
     </section>
 
-    <div class="mt-6">{{ $rows->onEachSide(1)->links('components.pagination') }}</div>
+    <div id="attendance-search-pagination" data-live-page-pagination class="mt-6">{{ $rows->onEachSide(1)->links('components.pagination') }}</div>
 </x-app-layout>

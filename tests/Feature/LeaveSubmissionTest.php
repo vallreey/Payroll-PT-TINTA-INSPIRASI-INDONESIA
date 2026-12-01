@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\LeaveRequest;
 use App\Models\Notifikasi;
+use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
@@ -58,6 +59,10 @@ class LeaveSubmissionTest extends TestCase
         $n = Notifikasi::where('id_pengguna', $boss->id_pengguna)->firstOrFail();
         $this->assertSame('cuti', $n->tipe);
         $this->assertStringContainsString($staff->nama_lengkap, $n->pesan);
+        $this->assertSame(
+            route('leaves.index', ['tab' => 'terbaru', 'date' => $leave->tanggal_mulai->toDateString(), 'q' => $staff->nik], false),
+            $n->url,
+        );
     }
 
     public function test_without_supervisor_all_hrd_are_notified_but_never_the_submitter(): void
@@ -199,7 +204,7 @@ class LeaveSubmissionTest extends TestCase
 
     public function test_account_without_employee_record_cannot_submit(): void
     {
-        $account = \App\Models\User::factory()->approved()->create(['role' => 'super_admin']);
+        $account = User::factory()->approved()->create(['role' => 'super_admin']);
 
         $this->actingAs($account)->post(route('leaves.store'), $this->payload())->assertForbidden();
         $this->actingAs($account)->get(route('leaves.create'))->assertForbidden();

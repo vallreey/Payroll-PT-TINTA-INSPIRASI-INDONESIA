@@ -65,6 +65,10 @@ class LeaveApprovalTest extends TestCase
         $this->assertStringContainsString('disetujui', $n->pesan);
         $this->assertStringContainsString('Hana HRD', $n->pesan);
         $this->assertStringContainsString('Selamat berlibur', $n->pesan);
+        $this->assertSame(
+            route('leaves.index', ['tab' => 'disetujui', 'date' => $leave->tanggal_mulai->toDateString(), 'q' => $staff->nik], false),
+            $n->url,
+        );
     }
 
     public function test_approving_non_quota_leave_does_not_touch_quota(): void
@@ -109,7 +113,12 @@ class LeaveApprovalTest extends TestCase
         $this->assertSame('rejected', $leave->status);
         $this->assertSame('Sedang masa audit', $leave->catatan_approval);
         $this->assertSame(10, $staff->fresh()->sisa_cuti);
-        $this->assertStringContainsString('Sedang masa audit', Notifikasi::where('id_pengguna', $staff->id_pengguna)->value('pesan'));
+        $notification = Notifikasi::where('id_pengguna', $staff->id_pengguna)->firstOrFail();
+        $this->assertStringContainsString('Sedang masa audit', $notification->pesan);
+        $this->assertSame(
+            route('leaves.index', ['tab' => 'ditolak', 'date' => $leave->tanggal_mulai->toDateString(), 'q' => $staff->nik], false),
+            $notification->url,
+        );
     }
 
     public function test_supervisor_decides_only_for_direct_reports(): void

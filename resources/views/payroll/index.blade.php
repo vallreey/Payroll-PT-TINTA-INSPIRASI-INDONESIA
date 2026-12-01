@@ -22,7 +22,6 @@
         return [$v >= 0 ? '↑' : '↓', abs($v).'%', $v >= 0 ? 'bg-[#DCFCE7] text-[#15803D]' : 'bg-[#FFDAD6] text-[#93000A]'];
     };
     $query = request()->query();
-    $ratesUnset = (float) config('payroll.pph21_rate') + (float) config('payroll.bpjs_tk_rate') + (float) config('payroll.bpjs_kes_rate') === 0.0;
 @endphp
 
 <x-app-layout title="Penggajian">
@@ -41,12 +40,6 @@
     @if ($errors->any())
         <div role="alert" class="mb-4 rounded-lg border border-[#FFDAD6] bg-[#FFDAD6] px-4 py-3 text-sm text-[#93000A]">{{ $errors->first() }}</div>
     @endif
-    @if ($canGenerate && $ratesUnset)
-        <aside role="note" class="mb-4 rounded-md border border-[#D97706] bg-[#FEF3C7] p-3.5 text-xs text-[#92400E]">
-            Tarif PPh21 dan BPJS belum diisi (0%), sehingga potongan tersebut tampil Rp0 di slip. Atur di <code>config/payroll.php</code> / <code>.env</code> sebelum dipakai untuk pembayaran sebenarnya.
-        </aside>
-    @endif
-
     {{-- Pemilih periode + buat penggajian --}}
     <div class="mb-4 flex flex-col gap-2.5 sm:mb-5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-end">
         <form method="GET" action="{{ route('payroll.index') }}" class="flex w-full items-center gap-2 sm:w-auto">

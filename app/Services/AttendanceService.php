@@ -22,7 +22,7 @@ use Throwable;
  *  - satu baris per karyawan per hari (juga dijaga unique index di database)
  *  - foto + koordinat wajib untuk check-in maupun check-out (SRS FR-007, AC-005)
  *  - status "terlambat" bila check-in melewati jam masuk dari WorkCalendar
-    *  - check-in hanya pada hari kerja dan setelah batas waktu paling awal
+ *  - check-in hanya pada hari kerja dan setelah batas waktu paling awal
  *  - atasan/HRD diberi notifikasi saat ada absensi baru yang menunggu persetujuan
  */
 class AttendanceService
@@ -58,9 +58,9 @@ class AttendanceService
                 'Hari ini bukan hari kerja. Anda tidak dapat melakukan check-in.'
             );
         }
-        
+
         $earlyCutoff = WorkCalendar::earlyCutoff($now);
-        
+
         if ($now->lessThan($earlyCutoff)) {
             throw new AttendanceException(
                 'Check-in belum dibuka. Anda dapat mulai absen pukul '.$earlyCutoff->format('H:i').'.'
@@ -175,7 +175,11 @@ class AttendanceService
             'Absensi menunggu persetujuan',
             "{$employee->nama_lengkap} check-in pukul ".substr($attendance->jam_masuk, 0, 5)." ({$status}).",
             'absensi',
-            route('attendance.index', [], false),
+            route('attendance.index', [
+                'date' => $attendance->tanggal,
+                'q' => $employee->nik,
+                'status' => 'pending',
+            ], false),
         );
     }
 }

@@ -156,6 +156,11 @@ class AttendanceRecordTest extends TestCase
         $this->assertSame(1, Notifikasi::where('id_pengguna', $boss->id_pengguna)->where('tipe', 'absensi')->count());
         $this->assertSame(0, Notifikasi::where('id_pengguna', $hrd->id_pengguna)->count());
         $this->assertStringContainsString('Budi Santoso', Notifikasi::where('id_pengguna', $boss->id_pengguna)->value('pesan'));
+        $attendance = Attendance::where('id_karyawan', $staff->id_karyawan)->firstOrFail();
+        $this->assertSame(
+            route('attendance.index', ['date' => $attendance->tanggal, 'q' => $staff->nik, 'status' => 'pending'], false),
+            Notifikasi::where('id_pengguna', $boss->id_pengguna)->value('url'),
+        );
 
         // 2) tanpa atasan -> HRD
         $loner = $this->makeEmployee();

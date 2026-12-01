@@ -43,6 +43,10 @@ class AttendanceApprovalTest extends TestCase
         $this->assertSame('absensi', $n->tipe);
         $this->assertStringContainsString('disetujui', $n->pesan);
         $this->assertStringContainsString('Hana HRD', $n->pesan);
+        $this->assertSame(
+            route('attendance.index', ['date' => $a->tanggal, 'q' => $staff->nik, 'status' => 'approved'], false),
+            $n->url,
+        );
         $this->assertFalse($n->is_read);
     }
 

@@ -134,7 +134,11 @@ class ApprovalService
                 'Absensi '.$kata,
                 "Absensi Anda tanggal {$tanggal} telah {$kata} oleh {$oleh}.",
                 'absensi',
-                route('attendance.index', [], false),
+                route('attendance.index', [
+                    'date' => $attendance->tanggal,
+                    'q' => $attendance->employee->nik,
+                    'status' => $decision,
+                ], false),
             );
         }
     }
