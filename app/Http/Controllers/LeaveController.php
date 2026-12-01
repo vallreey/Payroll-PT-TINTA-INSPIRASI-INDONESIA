@@ -49,14 +49,14 @@ class LeaveController extends Controller
 
         return view('leaves.index', [
             'user' => $user,
-            'isManager' => $user->isApprover(),
+            'isManager' => $user->hasPermission('leaves.approve'),
             'rows' => $rows,
             'canApprove' => $permissions,
             'filters' => $filters,
             'types' => LeaveType::query()->orderBy('nama')->get(['kode', 'nama']),
             'activeFilters' => collect([$filters['date'], $filters['jenis']])->filter()->count(),
-            'canSubmit' => $user->employee !== null,
-            'canManageSettings' => in_array($user->role, ['super_admin', 'hrd'], true),
+            'canSubmit' => $user->employee !== null && $user->hasPermission('leaves.submit'),
+            'canManageSettings' => $user->hasPermission('leaves.manage'),
         ]);
     }
 
@@ -167,10 +167,10 @@ class LeaveController extends Controller
 
     private function authorizeDecision(User $user, LeaveRequest $leave): void
     {
-        abort_unless($user->isApprover(), 403);
+        abort_unless($user->hasPermission('leaves.approve'), 403);
         $this->authorizeView($user, $leave);
         $leave->loadMissing('employee');
-        abort_unless($leave->employee && app(ApprovalService::class)->canApproveFor($user, $leave->employee), 403);
+        abort_unless($leave->employee && app(ApprovalService::class)->canApproveFor($user, $leave->employee, 'leaves.approve'), 403);
     }
 
     private function authorizeView(User $user, LeaveRequest $leave): void

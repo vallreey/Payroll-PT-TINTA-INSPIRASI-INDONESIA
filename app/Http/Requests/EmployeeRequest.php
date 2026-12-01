@@ -3,6 +3,8 @@
 namespace App\Http\Requests;
 
 use App\Models\Employee;
+use App\Models\User;
+use App\Models\UserRole;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
@@ -60,7 +62,8 @@ class EmployeeRequest extends FormRequest
 
             // Peran hanya dibaca bila pengguna berhak memilihnya (Super Admin); selain itu diabaikan
             if (Gate::allows('chooseRole', Employee::class)) {
-                $rules['role'] = ['nullable', Rule::in(['karyawan', 'supervisor', 'hrd', 'direktur'])];
+                $builtInRoles = array_filter(array_keys(User::ROLES), fn (string $role) => $role !== 'super_admin');
+                $rules['role'] = ['nullable', Rule::in(array_merge($builtInRoles, UserRole::query()->pluck('slug')->all()))];
             }
         }
 
@@ -88,6 +91,19 @@ class EmployeeRequest extends FormRequest
             function (Validator $validator) {
                 $target = $this->target();
                 $bossId = (int) $this->input('id_atasan');
+
+                if (! Gate::allows('viewSensitive', Employee::class)) {
+                    $sensitiveFields = ['gaji_pokok', 'nama_bank', 'no_rekening', 'nama_pemilik_rekening'];
+                    foreach ($sensitiveFields as $field) {
+                        if ($this->exists($field)) {
+                            $validator->errors()->add($field, 'Anda tidak memiliki izin untuk mengubah data sensitif.');
+                        }
+                    }
+
+                    if ($this->hasFile('dokumen_ktp')) {
+                        $validator->errors()->add('dokumen_ktp', 'Anda tidak memiliki izin untuk mengubah dokumen sensitif.');
+                    }
+                }
 
                 if (! $bossId) {
                     return;

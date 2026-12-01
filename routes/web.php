@@ -1,5 +1,8 @@
 <?php
 
+use App\Http\Controllers\Admin\DepartmentController;
+use App\Http\Controllers\Admin\UserRoleController;
+use App\Http\Controllers\Admin\UserStructureController;
 use App\Http\Controllers\AttendanceController;
 use App\Http\Controllers\AttendanceRecordController;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
@@ -13,7 +16,6 @@ use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\PayrollController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\SettingsController;
-use App\Http\Controllers\Admin\UserStructureController;
 use App\Http\Controllers\UserController;
 use App\Http\Middleware\EnsureAccountIsActive;
 use Illuminate\Support\Facades\Route;
@@ -55,18 +57,18 @@ Route::middleware(['auth', EnsureAccountIsActive::class])->group(function () {
 
     // ---------- Absensi ----------
     // Pemantauan & persetujuan (web). URL lama /attendance tetap hidup sebagai alamat yang sama.
-    Route::get('/attendance', [AttendanceController::class, 'index'])->name('attendance.index');
-    Route::get('/attendance/export/xlsx', [AttendanceController::class, 'exportExcel'])->name('attendance.export.xlsx');
-    Route::get('/attendance/export/print', [AttendanceController::class, 'exportPrint'])->name('attendance.export.print');
+    Route::get('/attendance', [AttendanceController::class, 'index'])->middleware('permission:attendance.view')->name('attendance.index');
+    Route::get('/attendance/export/xlsx', [AttendanceController::class, 'exportExcel'])->middleware('permission:attendance.view')->name('attendance.export.xlsx');
+    Route::get('/attendance/export/print', [AttendanceController::class, 'exportPrint'])->middleware('permission:attendance.view')->name('attendance.export.print');
     Route::get('/attendance/{attendance}/foto/{jenis}', [AttendanceController::class, 'photo'])
-        ->whereIn('jenis', ['masuk', 'keluar'])->name('attendance.photo');
-    Route::patch('/attendance/{attendance}/setujui', [AttendanceController::class, 'approve'])->name('attendance.approve');
-    Route::patch('/attendance/{attendance}/tolak', [AttendanceController::class, 'reject'])->name('attendance.reject');
+        ->whereIn('jenis', ['masuk', 'keluar'])->middleware('permission:attendance.view')->name('attendance.photo');
+    Route::patch('/attendance/{attendance}/setujui', [AttendanceController::class, 'approve'])->middleware('permission:attendance.approve')->name('attendance.approve');
+    Route::patch('/attendance/{attendance}/tolak', [AttendanceController::class, 'reject'])->middleware('permission:attendance.approve')->name('attendance.reject');
 
     // Pencatatan (dipakai dari ponsel): check-in / check-out dengan foto + GPS
-    Route::get('/attendance/catat', [AttendanceRecordController::class, 'create'])->name('attendance.record');
-    Route::post('/attendance/masuk', [AttendanceRecordController::class, 'checkIn'])->middleware('throttle:10,1')->name('attendance.check-in');
-    Route::post('/attendance/keluar', [AttendanceRecordController::class, 'checkOut'])->middleware('throttle:10,1')->name('attendance.check-out');
+    Route::get('/attendance/catat', [AttendanceRecordController::class, 'create'])->middleware('permission:attendance.view')->name('attendance.record');
+    Route::post('/attendance/masuk', [AttendanceRecordController::class, 'checkIn'])->middleware(['permission:attendance.view', 'throttle:10,1'])->name('attendance.check-in');
+    Route::post('/attendance/keluar', [AttendanceRecordController::class, 'checkOut'])->middleware(['permission:attendance.view', 'throttle:10,1'])->name('attendance.check-out');
 
     // ---------- Karyawan ----------
     // Daftar, ekspor, tambah, detail, ubah, aktif/nonaktif, dan scan KTP (hak akses: EmployeePolicy)
@@ -82,30 +84,42 @@ Route::middleware(['auth', EnsureAccountIsActive::class])->group(function () {
     Route::get('/employees/{employee}/ktp', [EmployeeController::class, 'ktp'])->name('employees.ktp');
 
     // ---------- Tracking lokasi ----------
-    Route::get('/tracking-lokasi', [LocationTrackingController::class, 'index'])->name('tracking.index');
-    Route::get('/tracking-lokasi/data', [LocationTrackingController::class, 'data'])->name('tracking.data');
+    Route::get('/tracking-lokasi', [LocationTrackingController::class, 'index'])->middleware('permission:tracking.view')->name('tracking.index');
+    Route::get('/tracking-lokasi/data', [LocationTrackingController::class, 'data'])->middleware('permission:tracking.view')->name('tracking.data');
     Route::get('/tracking-lokasi/karyawan/{employee}/history', [LocationTrackingController::class, 'history'])
-        ->whereNumber('employee')->name('tracking.history');
+        ->whereNumber('employee')->middleware('permission:tracking.view')->name('tracking.history');
     Route::post('/tracking-lokasi/position', [LocationTrackingController::class, 'storePosition'])
-        ->middleware('throttle:12,1')->name('tracking.position');
-    Route::post('/tracking-lokasi/assignment', [LocationTrackingController::class, 'assign'])->name('tracking.assignment');
+        ->middleware(['permission:tracking.view', 'throttle:12,1'])->name('tracking.position');
+    Route::post('/tracking-lokasi/assignment', [LocationTrackingController::class, 'assign'])->middleware('permission:tracking.manage')->name('tracking.assignment');
     Route::put('/tracking-lokasi/assignment/{assignment}', [LocationTrackingController::class, 'updateAssignment'])
-        ->whereNumber('assignment')->name('tracking.assignment.update');
+        ->whereNumber('assignment')->middleware('permission:tracking.manage')->name('tracking.assignment.update');
     Route::delete('/tracking-lokasi/assignment/{assignment}', [LocationTrackingController::class, 'deleteAssignment'])
-        ->whereNumber('assignment')->name('tracking.assignment.delete');
-    Route::post('/tracking-lokasi/places', [LocationTrackingController::class, 'storePlace'])->name('tracking.places.store');
+        ->whereNumber('assignment')->middleware('permission:tracking.manage')->name('tracking.assignment.delete');
+    Route::post('/tracking-lokasi/places', [LocationTrackingController::class, 'storePlace'])->middleware('permission:tracking.manage')->name('tracking.places.store');
     Route::delete('/tracking-lokasi/places/{place}', [LocationTrackingController::class, 'deletePlace'])
-        ->whereNumber('place')->name('tracking.places.destroy');
+        ->whereNumber('place')->middleware('permission:tracking.manage')->name('tracking.places.destroy');
     Route::get('/tracking-lokasi/search', [LocationTrackingController::class, 'search'])
-        ->middleware('throttle:60,1')->name('tracking.search');
+        ->middleware(['permission:tracking.view', 'throttle:60,1'])->name('tracking.search');
     Route::get('/tracking-lokasi/reverse', [LocationTrackingController::class, 'reverse'])
-        ->middleware('throttle:10,1')->name('tracking.reverse');
+        ->middleware(['permission:tracking.view', 'throttle:10,1'])->name('tracking.reverse');
     Route::get('/tracking-lokasi/route', [LocationTrackingController::class, 'route'])
-        ->middleware('throttle:10,1')->name('tracking.route');
+        ->middleware(['permission:tracking.view', 'throttle:10,1'])->name('tracking.route');
     // ---------- Manajemen Pengguna (khusus Super Admin; hak akses: UserPolicy) ----------
     Route::get('/users', [UserController::class, 'index'])->name('users.index');
     Route::get('/users/create', [UserController::class, 'create'])->name('users.create');
     Route::post('/users', [UserController::class, 'store'])->name('users.store');
+    Route::get('/users/roles', [UserRoleController::class, 'index'])->name('users.roles.index');
+    Route::get('/users/roles/create', [UserRoleController::class, 'create'])->name('users.roles.create');
+    Route::post('/users/roles', [UserRoleController::class, 'store'])->name('users.roles.store');
+    Route::get('/users/roles/{role}/edit', [UserRoleController::class, 'edit'])->name('users.roles.edit');
+    Route::put('/users/roles/{role}', [UserRoleController::class, 'update'])->name('users.roles.update');
+    Route::delete('/users/roles/{role}', [UserRoleController::class, 'destroy'])->name('users.roles.destroy');
+    Route::get('/users/departments', [DepartmentController::class, 'index'])->name('users.departments.index');
+    Route::get('/users/departments/create', [DepartmentController::class, 'create'])->name('users.departments.create');
+    Route::post('/users/departments', [DepartmentController::class, 'store'])->name('users.departments.store');
+    Route::get('/users/departments/{department}/edit', [DepartmentController::class, 'edit'])->name('users.departments.edit');
+    Route::put('/users/departments/{department}', [DepartmentController::class, 'update'])->name('users.departments.update');
+    Route::delete('/users/departments/{department}', [DepartmentController::class, 'destroy'])->name('users.departments.destroy');
     Route::get('/users/{user}/edit', [UserController::class, 'edit'])->name('users.edit');
     Route::put('/users/{user}', [UserController::class, 'update'])->name('users.update');
     Route::put('/users/{user}/password', [UserController::class, 'password'])->name('users.password');
@@ -117,58 +131,58 @@ Route::middleware(['auth', EnsureAccountIsActive::class])->group(function () {
 
     // Profil Saya
     Route::get('/profile', [ProfileController::class, 'edit'])
-    ->name('profile.edit');
+        ->name('profile.edit');
 
     Route::put('/profile', [ProfileController::class, 'update'])
-    ->name('profile.update');
+        ->name('profile.update');
 
     // Halaman utama Settings
     Route::get('/settings', [SettingsController::class, 'index'])
-    ->name('settings.index');
+        ->name('settings.index');
 
     // Informasi Perusahaan
     Route::get('/settings/perusahaan', [SettingsController::class, 'company'])
-    ->name('settings.company');
+        ->name('settings.company');
 
     Route::put('/settings/perusahaan', [SettingsController::class, 'updateCompany'])
-    ->name('settings.company.update');
+        ->name('settings.company.update');
 
     // Pengaturan Jam Kerja
     Route::get('/settings/jam-kerja', [SettingsController::class, 'work'])
-    ->name('settings.work');
+        ->name('settings.work');
 
     Route::put('/settings/jam-kerja', [SettingsController::class, 'updateWork'])
-    ->name('settings.work.update');
+        ->name('settings.work.update');
 
     // Pengaturan Notifikasi
     Route::get('/settings/notifikasi', [SettingsController::class, 'notifications'])
-    ->name('settings.notifications');
+        ->name('settings.notifications');
 
     Route::put('/settings/notifikasi', [SettingsController::class, 'updateNotifications'])
-    ->name('settings.notifications.update');
+        ->name('settings.notifications.update');
 
     // Preferensi Aplikasi
     Route::get('/settings/preferensi', [SettingsController::class, 'preferences'])
-    ->name('settings.preferences');
+        ->name('settings.preferences');
 
     Route::put('/settings/preferensi', [SettingsController::class, 'updatePreferences'])
-    ->name('settings.preferences.update');
+        ->name('settings.preferences.update');
 
     // Keamanan Akun
     Route::get('/settings/keamanan-akun', [SettingsController::class, 'security'])
-    ->name('settings.security');
+        ->name('settings.security');
 
     Route::put('/settings/keamanan-akun/password', [ProfileController::class, 'updatePassword'])
-    ->name('settings.security.password');
+        ->name('settings.security.password');
 
     Route::get('/settings/kalender-libur', [SettingsController::class, 'holidays'])
-    ->name('settings.holidays');
+        ->name('settings.holidays');
 
     Route::put('/settings/kalender-libur', [SettingsController::class, 'updateHolidays'])
         ->name('settings.holidays.update');
 
     // ---------- Pengaturan Izin & Cuti (Super Admin/HRD) ----------
-    Route::middleware('role:super_admin,hrd')->prefix('/settings/izin-cuti')->name('settings.leaves.')->group(function () {
+    Route::middleware('permission:leaves.manage')->prefix('/settings/izin-cuti')->name('settings.leaves.')->group(function () {
         Route::get('/', [LeaveSettingsController::class, 'index'])->name('index');
         Route::put('/', [LeaveSettingsController::class, 'update'])->name('update');
         Route::post('/quotas/roles', [LeaveSettingsController::class, 'storeRoleQuota'])->name('quotas.roles.store');
@@ -185,23 +199,23 @@ Route::middleware(['auth', EnsureAccountIsActive::class])->group(function () {
 
     // ---------- Izin & Cuti ----------
     // Karyawan mengajukan; atasan/HRD/Direktur/Super Admin menyetujui atau menolak (LeaveService).
-    Route::get('/leaves', [LeaveController::class, 'index'])->name('leaves.index');
-    Route::get('/leaves/export/xlsx', [LeaveController::class, 'exportExcel'])->name('leaves.export.xlsx');
-    Route::get('/leaves/export/print', [LeaveController::class, 'exportPrint'])->name('leaves.export.print');
-    Route::get('/leaves/ajukan', [LeaveController::class, 'create'])->name('leaves.create');
-    Route::post('/leaves', [LeaveController::class, 'store'])->middleware('throttle:20,1')->name('leaves.store');
-    Route::get('/leaves/{leave}/dokumen', [LeaveController::class, 'document'])->name('leaves.document');
-    Route::patch('/leaves/{leave}/setujui', [LeaveController::class, 'approve'])->name('leaves.approve');
-    Route::patch('/leaves/{leave}/tolak', [LeaveController::class, 'reject'])->name('leaves.reject');
+    Route::get('/leaves', [LeaveController::class, 'index'])->middleware('permission:leaves.view')->name('leaves.index');
+    Route::get('/leaves/export/xlsx', [LeaveController::class, 'exportExcel'])->middleware('permission:leaves.view')->name('leaves.export.xlsx');
+    Route::get('/leaves/export/print', [LeaveController::class, 'exportPrint'])->middleware('permission:leaves.view')->name('leaves.export.print');
+    Route::get('/leaves/ajukan', [LeaveController::class, 'create'])->middleware('permission:leaves.submit')->name('leaves.create');
+    Route::post('/leaves', [LeaveController::class, 'store'])->middleware(['permission:leaves.submit', 'throttle:20,1'])->name('leaves.store');
+    Route::get('/leaves/{leave}/dokumen', [LeaveController::class, 'document'])->middleware('permission:leaves.view')->name('leaves.document');
+    Route::patch('/leaves/{leave}/setujui', [LeaveController::class, 'approve'])->middleware('permission:leaves.approve')->name('leaves.approve');
+    Route::patch('/leaves/{leave}/tolak', [LeaveController::class, 'reject'])->middleware('permission:leaves.approve')->name('leaves.reject');
 
     // ---------- Penggajian ----------
     // draft (HRD/Super Admin) -> klaim karyawan -> persetujuan atasan -> ditandai dibayar (PayrollService).
-    Route::get('/payroll', [PayrollController::class, 'index'])->name('payroll.index');
-    Route::get('/payroll/riwayat', [PayrollController::class, 'history'])->name('payroll.history');
-    Route::post('/payroll/generate', [PayrollController::class, 'generate'])->middleware('throttle:10,1')->name('payroll.generate');
-    Route::get('/payroll/{payroll}', [PayrollController::class, 'show'])->name('payroll.show');
-    Route::post('/payroll/{payroll}/ambil', [PayrollController::class, 'claim'])->middleware('throttle:10,1')->name('payroll.claim');
-    Route::patch('/payroll/{payroll}/setujui', [PayrollController::class, 'approve'])->name('payroll.approve');
-    Route::patch('/payroll/{payroll}/tolak', [PayrollController::class, 'reject'])->name('payroll.reject');
-    Route::patch('/payroll/{payroll}/bayar', [PayrollController::class, 'pay'])->name('payroll.pay');
+    Route::get('/payroll', [PayrollController::class, 'index'])->middleware('permission:payroll.view')->name('payroll.index');
+    Route::get('/payroll/riwayat', [PayrollController::class, 'history'])->middleware('permission:payroll.view')->name('payroll.history');
+    Route::post('/payroll/generate', [PayrollController::class, 'generate'])->middleware(['permission:payroll.generate', 'throttle:10,1'])->name('payroll.generate');
+    Route::get('/payroll/{payroll}', [PayrollController::class, 'show'])->middleware('permission:payroll.view')->name('payroll.show');
+    Route::post('/payroll/{payroll}/ambil', [PayrollController::class, 'claim'])->middleware(['permission:payroll.claim', 'throttle:10,1'])->name('payroll.claim');
+    Route::patch('/payroll/{payroll}/setujui', [PayrollController::class, 'approve'])->middleware('permission:payroll.approve')->name('payroll.approve');
+    Route::patch('/payroll/{payroll}/tolak', [PayrollController::class, 'reject'])->middleware('permission:payroll.approve')->name('payroll.reject');
+    Route::patch('/payroll/{payroll}/bayar', [PayrollController::class, 'pay'])->middleware('permission:payroll.pay')->name('payroll.pay');
 });

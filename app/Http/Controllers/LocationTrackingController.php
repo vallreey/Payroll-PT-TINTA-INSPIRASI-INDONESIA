@@ -38,7 +38,7 @@ class LocationTrackingController extends Controller
         $requestedEmployee = $requestedEmployeeId === false
             ? null
             : $employees->firstWhere('id_karyawan', $requestedEmployeeId);
-        $selectedEmployeeId = $user->isApprover()
+        $selectedEmployeeId = $user->hasPermission('tracking.manage')
             ? $requestedEmployee?->id_karyawan
             : $user->employee?->id_karyawan;
 
@@ -48,13 +48,13 @@ class LocationTrackingController extends Controller
             ->get()
             ->groupBy('id_karyawan');
 
-        $places = $user->isApprover()
+        $places = $user->hasPermission('tracking.manage')
             ? LocationPlace::query()->orderBy('nama_lokasi')->get()
             : collect();
 
         return view('tracking.index', [
             'user' => $user,
-            'isManager' => $user->isApprover(),
+            'isManager' => $user->hasPermission('tracking.manage'),
             'selectedEmployeeId' => $selectedEmployeeId,
             'employees' => $employees->map(fn (Employee $employee) => $this->employeePayload(
                 $employee,
@@ -334,7 +334,7 @@ class LocationTrackingController extends Controller
 
     private function authorizeManager(User $user): void
     {
-        abort_unless($user->isApprover(), 403, 'Hanya admin atau atasan yang dapat mengelola lokasi.');
+        abort_unless($user->hasPermission('tracking.manage'), 403, 'Anda tidak memiliki izin untuk mengelola lokasi.');
     }
 
     private function employeePayload(Employee $employee, Collection $assignments): array
@@ -447,7 +447,7 @@ class LocationTrackingController extends Controller
 
             $recipient = $recipients->get($assignment->id_pemberi_tugas);
             if (! $recipient
-                || ! $recipient->isApprover()
+                || ! $recipient->hasPermission('tracking.manage')
                 || ! Employee::query()->visibleTo($recipient)->whereKey($employee->getKey())->exists()) {
                 continue;
             }

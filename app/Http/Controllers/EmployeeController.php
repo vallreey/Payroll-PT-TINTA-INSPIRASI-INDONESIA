@@ -7,6 +7,7 @@ use App\Models\Department;
 use App\Models\Employee;
 use App\Models\LeaveSetting;
 use App\Models\User;
+use App\Models\UserRole;
 use App\Services\EmployeeService;
 use App\Support\SimpleXlsx;
 use Carbon\CarbonImmutable;
@@ -170,6 +171,11 @@ class EmployeeController extends Controller
             'departments' => Department::query()->orderBy('nama_departemen')->get(['id_departemen', 'nama_departemen']),
             'supervisors' => $supervisors,
             'canChooseRole' => Gate::allows('chooseRole', Employee::class),
+            'roleOptions' => array_filter(
+                User::ROLES + UserRole::query()->orderBy('nama_role')->pluck('nama_role', 'slug')->all(),
+                fn (string $label, string $role) => $role !== 'super_admin',
+                ARRAY_FILTER_USE_BOTH,
+            ),
             'defaultLeaveQuota' => LeaveSetting::current()->kuota_tahunan_default,
         ];
     }

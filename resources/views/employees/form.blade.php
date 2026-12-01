@@ -52,7 +52,7 @@
                         <x-field name="role" label="Peran akun">
                             <div class="relative">
                                 <select id="role" name="role" class="{{ $select }}">
-                                    @foreach (['karyawan' => 'Karyawan', 'supervisor' => 'Supervisor', 'hrd' => 'HRD', 'direktur' => 'CEO/Direktur'] as $value => $label)
+                                    @foreach ($roleOptions as $value => $label)
                                         <option value="{{ $value }}" @selected(old('role', 'karyawan') === $value)>{{ $label }}</option>
                                     @endforeach
                                 </select>
@@ -151,43 +151,47 @@
         </section>
 
         {{-- ================= GAJI & REKENING ================= --}}
-        <section class="{{ $card }}" aria-labelledby="sec-pay">
-            <h2 id="sec-pay" class="{{ $legend }}">Gaji dan rekening</h2>
+        @can('viewSensitive', \App\Models\Employee::class)
+            <section class="{{ $card }}" aria-labelledby="sec-pay">
+                <h2 id="sec-pay" class="{{ $legend }}">Gaji dan rekening</h2>
 
-            <div class="mt-5 grid gap-4 md:grid-cols-2">
-                <x-field name="gaji_pokok" label="Gaji pokok per bulan (Rp)">
-                    <input id="gaji_pokok" name="gaji_pokok" type="number" min="0" step="0.01" inputmode="decimal" value="{{ $val('gaji_pokok', 0) }}" class="{{ $input }}">
-                </x-field>
-                <x-field name="nama_bank" label="Nama bank">
-                    <input id="nama_bank" name="nama_bank" type="text" value="{{ $val('nama_bank') }}" maxlength="100" class="{{ $input }}">
-                </x-field>
-                <x-field name="no_rekening" label="No. rekening">
-                    <input id="no_rekening" name="no_rekening" type="text" inputmode="numeric" value="{{ $val('no_rekening') }}" maxlength="50" class="{{ $input }}">
-                </x-field>
-                <x-field name="nama_pemilik_rekening" label="Nama pemilik rekening">
-                    <input id="nama_pemilik_rekening" name="nama_pemilik_rekening" type="text" value="{{ $val('nama_pemilik_rekening') }}" maxlength="150" class="{{ $input }}">
-                </x-field>
-            </div>
-        </section>
+                <div class="mt-5 grid gap-4 md:grid-cols-2">
+                    <x-field name="gaji_pokok" label="Gaji pokok per bulan (Rp)">
+                        <input id="gaji_pokok" name="gaji_pokok" type="number" min="0" step="0.01" inputmode="decimal" value="{{ $val('gaji_pokok', 0) }}" class="{{ $input }}">
+                    </x-field>
+                    <x-field name="nama_bank" label="Nama bank">
+                        <input id="nama_bank" name="nama_bank" type="text" value="{{ $val('nama_bank') }}" maxlength="100" class="{{ $input }}">
+                    </x-field>
+                    <x-field name="no_rekening" label="No. rekening">
+                        <input id="no_rekening" name="no_rekening" type="text" inputmode="numeric" value="{{ $val('no_rekening') }}" maxlength="50" class="{{ $input }}">
+                    </x-field>
+                    <x-field name="nama_pemilik_rekening" label="Nama pemilik rekening">
+                        <input id="nama_pemilik_rekening" name="nama_pemilik_rekening" type="text" value="{{ $val('nama_pemilik_rekening') }}" maxlength="150" class="{{ $input }}">
+                    </x-field>
+                </div>
+            </section>
+        @endcan
 
         {{-- ================= DOKUMEN ================= --}}
-        <section class="{{ $card }}" aria-labelledby="sec-doc">
-            <h2 id="sec-doc" class="{{ $legend }}">Dokumen</h2>
+        @can('viewSensitive', \App\Models\Employee::class)
+            <section class="{{ $card }}" aria-labelledby="sec-doc">
+                <h2 id="sec-doc" class="{{ $legend }}">Dokumen</h2>
 
-            <div class="mt-5">
-                <x-field name="dokumen_ktp" label="Scan KTP" hint="JPG, PNG, atau PDF, maksimal 4 MB. Disimpan privat.">
-                    <input id="dokumen_ktp" name="dokumen_ktp" type="file" accept=".jpg,.jpeg,.png,.pdf,image/*,application/pdf"
-                           class="block w-full text-sm text-gray-700 file:mr-3 file:rounded-lg file:border-0 file:bg-blue-50 file:px-4 file:py-2.5 file:text-sm file:font-medium file:text-blue-700 hover:file:bg-blue-100">
-                </x-field>
-                @if ($editing && $employee->dokumen_ktp)
-                    <p class="mt-2 text-xs text-gray-500">
-                        Sudah ada scan KTP.
-                        <a href="{{ route('employees.ktp', $employee) }}" target="_blank" rel="noopener" class="text-blue-600 hover:underline">Lihat</a>
-                        (mengunggah file baru akan menggantikannya).
-                    </p>
-                @endif
-            </div>
-        </section>
+                <div class="mt-5">
+                    <x-field name="dokumen_ktp" label="Scan KTP" hint="JPG, PNG, atau PDF, maksimal 4 MB. Disimpan privat.">
+                        <input id="dokumen_ktp" name="dokumen_ktp" type="file" accept=".jpg,.jpeg,.png,.pdf,image/*,application/pdf"
+                               class="block w-full text-sm text-gray-700 file:mr-3 file:rounded-lg file:border-0 file:bg-blue-50 file:px-4 file:py-2.5 file:text-sm file:font-medium file:text-blue-700 hover:file:bg-blue-100">
+                    </x-field>
+                    @if ($editing && $employee->dokumen_ktp)
+                        <p class="mt-2 text-xs text-gray-500">
+                            Sudah ada scan KTP.
+                            <a href="{{ route('employees.ktp', $employee) }}" target="_blank" rel="noopener" class="text-blue-600 hover:underline">Lihat</a>
+                            (mengunggah file baru akan menggantikannya).
+                        </p>
+                    @endif
+                </div>
+            </section>
+        @endcan
 
         {{-- Tombol aksi: tumpuk di layar kecil --}}
         <div class="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">

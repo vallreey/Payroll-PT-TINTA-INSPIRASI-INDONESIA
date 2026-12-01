@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 
 /** Tabel SDD: tbl_pengguna */
@@ -20,6 +21,34 @@ class User extends Authenticatable
         'karyawan' => 'Karyawan',
     ];
 
+    private const BUILTIN_ROLE_PERMISSIONS = [
+        'hrd' => [
+            'employees.view', 'employees.create', 'employees.update', 'employees.sensitive',
+            'attendance.view', 'attendance.approve',
+            'leaves.view', 'leaves.submit', 'leaves.approve', 'leaves.manage',
+            'payroll.view', 'payroll.generate', 'payroll.approve', 'payroll.pay', 'payroll.summary', 'payroll.claim',
+            'tracking.view', 'tracking.manage',
+        ],
+        'supervisor' => [
+            'employees.view', 'attendance.view', 'attendance.approve',
+            'leaves.view', 'leaves.submit', 'leaves.approve',
+            'payroll.view', 'payroll.approve', 'payroll.claim',
+            'tracking.view', 'tracking.manage',
+        ],
+        'direktur' => [
+            'employees.view', 'attendance.view', 'attendance.approve',
+            'leaves.view', 'leaves.submit', 'leaves.approve',
+            'payroll.view', 'payroll.approve', 'payroll.claim',
+            'tracking.view', 'tracking.manage',
+        ],
+        'karyawan' => [
+            'attendance.view',
+            'leaves.view', 'leaves.submit',
+            'payroll.view', 'payroll.claim',
+            'tracking.view',
+        ],
+    ];
+
     protected $table = 'tbl_pengguna';
 
     protected $primaryKey = 'id_pengguna';
@@ -34,6 +63,7 @@ class User extends Authenticatable
         'foto_profil',
         'approved_by',
         'approved_at',
+        'id_role',
     ];
 
     protected $hidden = [
@@ -56,6 +86,11 @@ class User extends Authenticatable
     public function employee()
     {
         return $this->hasOne(Employee::class, 'id_pengguna', 'id_pengguna');
+    }
+
+    public function customRole(): BelongsTo
+    {
+        return $this->belongsTo(UserRole::class, 'id_role', 'id_role');
     }
 
     public function approvedBy()
@@ -109,27 +144,27 @@ class User extends Authenticatable
 
     public function isSuperAdmin(): bool
     {
-        return $this->role === 'super_admin';
+        return $this->id_role === null && $this->role === 'super_admin';
     }
 
     public function isHrd(): bool
     {
-        return $this->role === 'hrd';
+        return $this->id_role === null && $this->role === 'hrd';
     }
 
     public function isSupervisor(): bool
     {
-        return $this->role === 'supervisor';
+        return $this->id_role === null && $this->role === 'supervisor';
     }
 
     public function isDirektur(): bool
     {
-        return $this->role === 'direktur';
+        return $this->id_role === null && $this->role === 'direktur';
     }
 
     public function isKaryawan(): bool
     {
-        return $this->role === 'karyawan';
+        return $this->id_role === null && $this->role === 'karyawan';
     }
 
     // Registrasi sudah disetujui Super Admin
@@ -147,7 +182,94 @@ class User extends Authenticatable
     // Atasan langsung dapat menyetujui meski role akunnya bukan role pengelola.
     public function isApprover(): bool
     {
-        return in_array($this->role, ['hrd', 'supervisor', 'direktur', 'super_admin'], true)
+        return $this->hasAnyPermission(['attendance.approve', 'leaves.approve', 'payroll.approve'])
             || $this->employee?->subordinates()->exists() === true;
+    }
+
+    public function hasPermission(string $permission): bool
+    {
+        if ($this->isSuperAdmin()) {
+            return true;
+        }
+
+        // Keep legacy accounts working when a regular employee has been assigned direct reports.
+        if ($this->id_role === null
+            && $this->role === 'karyawan'
+            && in_array($permission, [
+                'employees.view', 'attendance.approve', 'leaves.approve', 'payroll.approve', 'tracking.manage',
+            ], true)
+            && $this->employee?->subordinates()->exists()) {
+            return true;
+        }
+
+        if ($this->id_role !== null) {
+            return in_array($permission, $this->customRole?->permissions ?? [], true);
+        }
+
+        return in_array($permission, self::BUILTIN_ROLE_PERMISSIONS[$this->role] ?? [], true);
+    }
+
+    /**
+     * @param  list<string>  $permissions
+     */
+    public function hasAnyPermission(array $permissions): bool
+    {
+        foreach ($permissions as $permission) {
+            if ($this->hasPermission($permission)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public function hasSupervisorApprovalAccess(): bool
+    {
+        foreach ([
+            ['attendance.view', 'attendance.approve'],
+            ['leaves.view', 'leaves.approve'],
+            ['payroll.view', 'payroll.approve'],
+        ] as [$viewPermission, $approvalPermission]) {
+            if ($this->hasPermission($viewPermission) && $this->hasPermission($approvalPermission)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public function dataScope(): string
+    {
+        if ($this->isSuperAdmin() || $this->isHrd()) {
+            return 'all';
+        }
+
+        if ($this->id_role !== null && $this->customRole?->data_scope === 'all') {
+            return 'all';
+        }
+
+        if ($this->employee?->supervisedDepartments()->exists()) {
+            return 'department';
+        }
+
+        if ($this->id_role !== null) {
+            return $this->customRole?->data_scope ?? 'own';
+        }
+
+        if ($this->role === 'karyawan' && $this->employee?->subordinates()->exists()) {
+            return 'direct_reports';
+        }
+
+        return in_array($this->role, ['supervisor', 'direktur'], true) ? 'direct_reports' : 'own';
+    }
+
+    public function assignedRoleSlug(): string
+    {
+        return $this->customRole?->slug ?? $this->role;
+    }
+
+    protected function roleLabel(): Attribute
+    {
+        return Attribute::get(fn () => $this->customRole?->nama_role ?? (self::ROLES[$this->role] ?? $this->role));
     }
 }

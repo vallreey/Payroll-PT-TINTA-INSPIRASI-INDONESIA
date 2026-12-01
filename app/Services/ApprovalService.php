@@ -15,22 +15,41 @@ class ApprovalService
     public function __construct(private NotificationService $notifications) {}
 
     /**
-     * Penerima notifikasi saat karyawan mengirim absensi: atasan langsung bila ada,
-     * jika tidak ada maka seluruh HRD, jika HRD juga tidak ada maka Super Admin.
+     * Approval priority is direct manager, division supervisors, HRD, then Super Admin.
      *
      * @return Collection<int, User>
      */
-    public function approversFor(Employee $employee): Collection
+    public function approversFor(Employee $employee, string $permission = 'attendance.approve'): Collection
     {
         $active = fn ($query) => $query->where('status', 'aktif')->where('status_persetujuan', 'approved');
 
+        $employee->loadMissing('department.supervisors.user.customRole');
+
         $boss = $employee->supervisor?->user;
-        if ($boss && $boss->isActive() && $boss->isApproved()) {
+        if ($boss && $boss->isActive() && $boss->isApproved() && $boss->hasPermission($permission)) {
             return collect([$boss]);
         }
 
+        $divisionSupervisors = $employee->department?->supervisors
+            ->map(fn (Employee $supervisor) => $supervisor->user)
+            ->filter(fn (?User $user) => $user
+                && (int) $user->id_pengguna !== (int) $employee->id_pengguna
+                && $user->isActive()
+                && $user->isApproved()
+                && $user->hasPermission($permission))
+            ->unique('id_pengguna')
+            ->values() ?? collect();
+
+        if ($divisionSupervisors->isNotEmpty()) {
+            return $divisionSupervisors;
+        }
+
         foreach (['hrd', 'super_admin'] as $role) {
-            $users = $active(User::query()->where('role', $role))->get();
+            $users = $active(User::query()->where('role', $role)->whereNull('id_role'))
+                ->with('customRole')
+                ->get()
+                ->filter(fn (User $user) => $user->hasPermission($permission))
+                ->values();
             if ($users->isNotEmpty()) {
                 return $users;
             }
@@ -57,7 +76,7 @@ class ApprovalService
     /**
      * Aturan persetujuan untuk absensi, izin/cuti, dan payroll mengikuti approver yang menerima pengajuan.
      */
-    public function canApproveFor(User $approver, Employee $subject): bool
+    public function canApproveFor(User $approver, Employee $subject, string $permission = 'attendance.approve'): bool
     {
         $ownId = $approver->employee?->id_karyawan;
         if ($ownId !== null && (int) $ownId === (int) $subject->id_karyawan) {
@@ -68,8 +87,9 @@ class ApprovalService
             return true;
         }
 
-        return $this->approversFor($subject)
-            ->contains(fn (User $candidate) => (int) $candidate->id_pengguna === (int) $approver->id_pengguna);
+        return $approver->hasPermission($permission)
+            && $this->approversFor($subject, $permission)
+                ->contains(fn (User $candidate) => (int) $candidate->id_pengguna === (int) $approver->id_pengguna);
     }
 
     public function approve(Attendance $attendance, User $approver): void

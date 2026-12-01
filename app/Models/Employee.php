@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
 /** Tabel SDD: tbl_karyawan */
 class Employee extends Model
@@ -81,6 +82,12 @@ class Employee extends Model
         return $this->hasMany(Employee::class, 'id_atasan', 'id_karyawan');
     }
 
+    public function supervisedDepartments(): BelongsToMany
+    {
+        return $this->belongsToMany(Department::class, 'tbl_departemen_supervisor', 'id_karyawan', 'id_departemen')
+            ->withTimestamps();
+    }
+
     public function wouldCreateSupervisorCycle(self $supervisor): bool
     {
         $visited = [];
@@ -133,18 +140,35 @@ class Employee extends Model
 
     // ================= Scope =================
 
-    /** HRD dan Super Admin melihat semua karyawan; pengguna lain melihat dirinya dan bawahan langsungnya. */
+    /** Restrict employee records to the account's configured data scope. */
     public function scopeVisibleTo($query, User $user)
     {
-        if ($user->isSuperAdmin() || $user->isHrd()) {
+        $scope = $user->dataScope();
+        if ($scope === 'all') {
             return $query;
         }
 
-        $ownId = $user->employee?->id_karyawan ?? 0;
+        $employee = $user->employee;
+        $ownId = $employee?->id_karyawan ?? 0;
 
-        return $query->where(fn ($q) => $q
-            ->where('tbl_karyawan.id_atasan', $ownId)
-            ->orWhere('tbl_karyawan.id_karyawan', $ownId));
+        if ($scope === 'department') {
+            $departmentIds = $employee?->supervisedDepartments()->pluck('tbl_departemen.id_departemen')->all() ?? [];
+            if ($employee?->id_departemen !== null) {
+                $departmentIds[] = $employee->id_departemen;
+            }
+
+            if ($departmentIds !== []) {
+                return $query->whereIn('tbl_karyawan.id_departemen', array_unique($departmentIds));
+            }
+        }
+
+        if ($scope === 'direct_reports') {
+            return $query->where(fn ($q) => $q
+                ->where('tbl_karyawan.id_atasan', $ownId)
+                ->orWhere('tbl_karyawan.id_karyawan', $ownId));
+        }
+
+        return $query->where('tbl_karyawan.id_karyawan', $ownId);
     }
 
     // ================= Accessor =================

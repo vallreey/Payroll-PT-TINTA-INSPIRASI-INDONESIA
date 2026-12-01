@@ -163,7 +163,7 @@ class LeaveService
 
         return $leave->status === 'pending'
             && $leave->employee !== null
-            && $this->approvals->canApproveFor($approver, $leave->employee);
+            && $this->approvals->canApproveFor($approver, $leave->employee, 'leaves.approve');
     }
 
     public function approve(LeaveRequest $leave, User $approver, ?string $note = null): void
@@ -226,7 +226,7 @@ class LeaveService
 
     private function notifyApprovers(Employee $employee, LeaveRequest $leave): void
     {
-        $recipients = $this->approvals->approversFor($employee)
+        $recipients = $this->approvals->approversFor($employee, 'leaves.approve')
             ->reject(fn (User $u) => $u->id_pengguna === $employee->id_pengguna);
 
         if ($recipients->isEmpty()) {

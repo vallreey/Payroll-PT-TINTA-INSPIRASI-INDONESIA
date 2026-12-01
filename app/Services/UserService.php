@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Exceptions\AccountException;
 use App\Models\User;
+use App\Models\UserRole;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
@@ -11,9 +12,7 @@ use Illuminate\Support\Str;
 /** Aturan manajemen akun: buat, ubah, reset kata sandi, aktif/nonaktif, dan persetujuan registrasi. */
 class UserService
 {
-    public function __construct(private EmployeeService $employees)
-    {
-    }
+    public function __construct(private EmployeeService $employees) {}
 
     /** Super Admin: akun saja. Peran lain: akun + data karyawan dasar (NIK, nama), seperti registrasi. */
     public function create(User $actor, array $data): User
@@ -38,17 +37,19 @@ class UserService
     /** Ubah username, email, dan peran. Peran sendiri tidak boleh diubah. */
     public function update(User $actor, User $target, array $data): void
     {
-        if ($data['role'] !== $target->role) {
+        if ($data['role'] !== $target->assignedRoleSlug()) {
             if ($actor->id_pengguna === $target->id_pengguna) {
                 throw new AccountException('Anda tidak dapat mengubah peran akun Anda sendiri.');
             }
             $this->assertNotLastSuperAdmin($target, 'mengubah peran');
         }
 
+        $customRole = UserRole::query()->where('slug', $data['role'])->first();
         $target->update([
             'username' => $data['username'] ?? null,
             'email' => $data['email'],
-            'role' => $data['role'],
+            'role' => $customRole ? 'karyawan' : $data['role'],
+            'id_role' => $customRole?->id_role,
         ]);
     }
 
@@ -90,13 +91,13 @@ class UserService
     // Selalu sisakan minimal satu Super Admin aktif agar sistem tidak terkunci
     private function assertNotLastSuperAdmin(User $target, string $action): void
     {
-        $isActiveAdmin = $target->role === 'super_admin' && $target->status === 'aktif' && $target->status_persetujuan === 'approved';
+        $isActiveAdmin = $target->isSuperAdmin() && $target->status === 'aktif' && $target->status_persetujuan === 'approved';
         if (! $isActiveAdmin) {
             return;
         }
 
         $others = User::query()
-            ->where('role', 'super_admin')->where('status', 'aktif')->where('status_persetujuan', 'approved')
+            ->where('role', 'super_admin')->whereNull('id_role')->where('status', 'aktif')->where('status_persetujuan', 'approved')
             ->whereKeyNot($target->getKey())
             ->exists();
 
