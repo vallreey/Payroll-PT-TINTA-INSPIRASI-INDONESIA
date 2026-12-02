@@ -1390,7 +1390,7 @@ if (config && root) {
         : employees.find((employee) => getLocationCoordinates(employee.location))?.location ?? places[0]
     const initialCoordinates = getLocationCoordinates(initialLocation)
     const mapOptions = initialCoordinates
-        ? { center: initialCoordinates, zoom: 14 }
+        ? { center: initialCoordinates, zoom: 16 }
         : {}
     MapController.initialize('tracking-map', mapOptions)
     MapController.instance.invalidateSize()
@@ -1663,6 +1663,14 @@ if (config && root) {
         }
     })
 
+    const locateCurrentDevice = async () => {
+        const position = await LocationAPI.getCurrentPosition({ maximumAge: 0 })
+        const coordinate = [position.coords.latitude, position.coords.longitude]
+        MapController.setUserLocation(coordinate)
+        MapController.flyTo(coordinate, 16)
+        elements.mapStatus.textContent = `Lokasi perangkat ditemukan · akurasi ±${Math.round(position.coords.accuracy)} m`
+    }
+
     document.getElementById('refresh-map').addEventListener('click', () => refreshTracking())
     document.getElementById('fit-map').addEventListener('click', () => MapController.fitRoute())
     document.getElementById('recenter-map').addEventListener('click', async (event) => {
@@ -1671,11 +1679,7 @@ if (config && root) {
         button.disabled = true
         button.textContent = 'Mencari lokasi…'
         try {
-            const position = await LocationAPI.getCurrentPosition({ maximumAge: 0 })
-            const coordinate = [position.coords.latitude, position.coords.longitude]
-            MapController.setUserLocation(coordinate)
-            MapController.panTo(coordinate)
-            elements.mapStatus.textContent = `Lokasi perangkat ditemukan · akurasi ±${Math.round(position.coords.accuracy)} m`
+            await locateCurrentDevice()
         } catch (error) {
             elements.mapStatus.textContent = `Lokasi perangkat tidak tersedia: ${error.message}`
         } finally {
@@ -1771,6 +1775,9 @@ if (config && root) {
     if (selectedEmployeeId) selectEmployee(selectedEmployeeId, focusRequestedEmployee)
     else if (employees.length === 1 && !config.isManager) selectEmployee(employees[0].id)
     MapController.setAnnotations(places)
+    locateCurrentDevice().catch((error) => {
+        elements.mapStatus.textContent = `Lokasi perangkat tidak tersedia: ${error.message}`
+    })
     refreshTracking()
     window.setInterval(() => refreshTracking(), 10000)
     window.addEventListener('beforeunload', () => {

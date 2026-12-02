@@ -15,6 +15,7 @@
         ['label' => 'Izin & Cuti',        'icon' => 'leave',      'route' => 'leaves.index',     'permission' => 'leaves.view'],
         ['label' => 'Tracking Lokasi',    'icon' => 'tracking',   'route' => 'tracking.index',   'permission' => 'tracking.view'],
         ['label' => 'Manajemen Pengguna', 'icon' => 'users',      'route' => 'users.index',      'roles' => ['super_admin']],
+        ['label' => 'Pengaturan',         'icon' => 'settings',   'route' => 'settings.index',   'roles' => null],
     ];
 
     $menu = array_filter($menu, fn ($m) => isset($m['permission'])

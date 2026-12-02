@@ -22,6 +22,21 @@ class DashboardViewTest extends TestCase
         $response->assertSee('Attendance');
         $response->assertSee('Notification');
         $response->assertSee('Schedule');
+        $response->assertSee(route('settings.index'));
+        $response->assertSee('Pengaturan');
+    }
+
+    public function test_settings_page_shows_icons_for_every_setting_card(): void
+    {
+        $user = User::factory()->approved()->create(['role' => 'super_admin']);
+
+        $response = $this->actingAs($user)->get(route('settings.index'));
+
+        $response->assertOk();
+        $this->assertSame(
+            0,
+            preg_match('/<svg\b[^>]*class="[^"]*\bsize-6\b[^"]*"[^>]*>\s*<\/svg>/', $response->getContent()),
+        );
     }
 
     public function test_attendance_page_renders_real_attendance_data(): void
