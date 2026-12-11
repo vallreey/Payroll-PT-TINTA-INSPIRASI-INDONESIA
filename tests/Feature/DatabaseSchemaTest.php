@@ -92,7 +92,7 @@ class DatabaseSchemaTest extends TestCase
 
         $this->assertSame('aktif', $user->status);
         $this->assertSame('pending', $user->status_persetujuan);
-        $this->assertSame('karyawan', $user->role);
+        $this->assertSame('helper', $user->role);
         $this->assertTrue($user->isActive());
         $this->assertFalse($user->isApproved());
     }
@@ -111,7 +111,7 @@ class DatabaseSchemaTest extends TestCase
         $employee = $this->makeEmployee('3', 'Adhi Puspito');
         $this->assertSame('Adhi Puspito', $employee->user->fresh()->nama_tampil);
 
-        $admin = User::factory()->create(['username' => 'superadmin', 'role' => 'super_admin']);
+        $admin = User::factory()->create(['username' => 'superadmin', 'role' => 'superadmin']);
         $this->assertSame('superadmin', $admin->nama_tampil);
     }
 

@@ -43,10 +43,10 @@ class LeaveIndexTest extends TestCase
 
     public function test_tabs_show_only_their_status(): void
     {
-        $hrd = $this->makeEmployee('hrd');
-        $a = $this->makeEmployee('karyawan', ['nama_lengkap' => 'Pending Orang']);
-        $b = $this->makeEmployee('karyawan', ['nama_lengkap' => 'Setuju Orang']);
-        $c = $this->makeEmployee('karyawan', ['nama_lengkap' => 'Tolak Orang']);
+        $hrd = $this->makeEmployee('admin');
+        $a = $this->makeEmployee('helper', ['nama_lengkap' => 'Pending Orang']);
+        $b = $this->makeEmployee('helper', ['nama_lengkap' => 'Setuju Orang']);
+        $c = $this->makeEmployee('helper', ['nama_lengkap' => 'Tolak Orang']);
         $this->leave($a);
         $this->leave($b, 'approved');
         $this->leave($c, 'rejected');
@@ -60,8 +60,8 @@ class LeaveIndexTest extends TestCase
 
     public function test_employee_sees_only_own_requests(): void
     {
-        $mine = $this->makeEmployee('karyawan', ['nama_lengkap' => 'Saya Sendiri']);
-        $other = $this->makeEmployee('karyawan', ['nama_lengkap' => 'Orang Lain']);
+        $mine = $this->makeEmployee('helper', ['nama_lengkap' => 'Saya Sendiri']);
+        $other = $this->makeEmployee('helper', ['nama_lengkap' => 'Orang Lain']);
         $this->leave($mine);
         $this->leave($other);
 
@@ -71,9 +71,9 @@ class LeaveIndexTest extends TestCase
 
     public function test_supervisor_sees_direct_reports_only(): void
     {
-        $boss = $this->makeEmployee('supervisor');
-        $mine = $this->makeEmployee('karyawan', ['id_atasan' => $boss->id_karyawan, 'nama_lengkap' => 'Bawahan Saya']);
-        $other = $this->makeEmployee('karyawan', ['nama_lengkap' => 'Bukan Bawahan']);
+        $boss = $this->makeEmployee('admin');
+        $mine = $this->makeEmployee('helper', ['id_atasan' => $boss->id_karyawan, 'nama_lengkap' => 'Bawahan Saya']);
+        $other = $this->makeEmployee('helper', ['nama_lengkap' => 'Bukan Bawahan']);
         $this->leave($mine);
         $this->leave($other);
 
@@ -82,9 +82,9 @@ class LeaveIndexTest extends TestCase
 
     public function test_filters_by_search_jenis_and_date(): void
     {
-        $hrd = $this->makeEmployee('hrd');
-        $ani = $this->makeEmployee('karyawan', ['nama_lengkap' => 'Ani Sakit']);
-        $budi = $this->makeEmployee('karyawan', ['nama_lengkap' => 'Budi Cuti']);
+        $hrd = $this->makeEmployee('admin');
+        $ani = $this->makeEmployee('helper', ['nama_lengkap' => 'Ani Sakit']);
+        $budi = $this->makeEmployee('helper', ['nama_lengkap' => 'Budi Cuti']);
         $this->leave($ani);
         $this->leave($budi, 'pending', ['jenis' => 'cuti', 'sub_jenis' => 'Cuti Tahunan', 'tanggal_mulai' => '2026-07-06', 'tanggal_selesai' => '2026-07-07']);
 
@@ -98,8 +98,8 @@ class LeaveIndexTest extends TestCase
 
     public function test_actions_are_offered_only_when_the_viewer_can_decide(): void
     {
-        $hrd = $this->makeEmployee('hrd');
-        $staff = $this->makeEmployee('karyawan');
+        $hrd = $this->makeEmployee('admin');
+        $staff = $this->makeEmployee('helper');
         $this->leave($staff);
 
         $this->actingAs($hrd->user)->get(route('leaves.index'))->assertSee(route('leaves.approve', LeaveRequest::first()), false);
@@ -108,8 +108,8 @@ class LeaveIndexTest extends TestCase
 
     public function test_excel_and_print_exports_respect_visibility(): void
     {
-        $staff = $this->makeEmployee('karyawan', ['nama_lengkap' => 'Saya Sendiri']);
-        $other = $this->makeEmployee('karyawan', ['nama_lengkap' => 'Orang Lain']);
+        $staff = $this->makeEmployee('helper', ['nama_lengkap' => 'Saya Sendiri']);
+        $other = $this->makeEmployee('helper', ['nama_lengkap' => 'Orang Lain']);
         $this->leave($staff);
         $this->leave($other);
 

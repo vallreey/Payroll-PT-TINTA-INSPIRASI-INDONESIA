@@ -35,9 +35,9 @@ class LeaveSettingsTest extends TestCase
 
     public function test_only_hrd_and_super_admin_can_manage_leave_settings(): void
     {
-        $hrd = $this->makeEmployee('hrd');
-        $staff = $this->makeEmployee('karyawan');
-        $admin = User::factory()->approved()->create(['role' => 'super_admin']);
+        $hrd = $this->makeEmployee('admin');
+        $staff = $this->makeEmployee('helper');
+        $admin = User::factory()->approved()->create(['role' => 'superadmin']);
 
         $this->actingAs($hrd->user)->get(route('settings.leaves.index'))
             ->assertOk()
@@ -55,8 +55,8 @@ class LeaveSettingsTest extends TestCase
 
     public function test_special_quotas_can_be_added_and_removed_for_roles_and_employees(): void
     {
-        $hrd = $this->makeEmployee('hrd');
-        $staff = $this->makeEmployee('karyawan');
+        $hrd = $this->makeEmployee('admin');
+        $staff = $this->makeEmployee('helper');
 
         $this->actingAs($hrd->user)->get(route('settings.leaves.index'))
             ->assertOk()
@@ -64,7 +64,7 @@ class LeaveSettingsTest extends TestCase
             ->assertDontSee('Karyawan ·');
 
         $this->actingAs($hrd->user)->post(route('settings.leaves.quotas.roles.store'), [
-            'role' => 'karyawan',
+            'role' => 'helper',
             'kuota' => 19,
         ])->assertSessionHas('status');
         $this->actingAs($hrd->user)->post(route('settings.leaves.quotas.employees.store'), [
@@ -72,25 +72,25 @@ class LeaveSettingsTest extends TestCase
             'kuota' => 23,
         ])->assertSessionHas('status');
 
-        $this->assertSame(19, LeaveSetting::current()->annualQuotaForRole('karyawan'));
+        $this->assertSame(19, LeaveSetting::current()->annualQuotaForRole('helper'));
         $this->assertSame(23, $staff->fresh()->kuota_cuti_tahunan);
         $this->actingAs($hrd->user)->get(route('settings.leaves.index'))
             ->assertSee('Role · 19 hari per tahun')
             ->assertSee('Karyawan · '.$staff->nik.' · 23 hari per tahun');
 
-        $this->actingAs($hrd->user)->delete(route('settings.leaves.quotas.roles.destroy', 'karyawan'))
+        $this->actingAs($hrd->user)->delete(route('settings.leaves.quotas.roles.destroy', 'helper'))
             ->assertSessionHas('status');
         $this->actingAs($hrd->user)->delete(route('settings.leaves.quotas.employees.destroy', $staff))
             ->assertSessionHas('status');
 
-        $this->assertSame(12, LeaveSetting::current()->annualQuotaForRole('karyawan'));
+        $this->assertSame(12, LeaveSetting::current()->annualQuotaForRole('helper'));
         $this->assertNull($staff->fresh()->kuota_cuti_tahunan);
     }
 
     public function test_custom_type_and_category_can_be_used_and_deduct_quota(): void
     {
-        $hrd = $this->makeEmployee('hrd');
-        $staff = $this->makeEmployee('karyawan', ['sisa_cuti' => 5]);
+        $hrd = $this->makeEmployee('admin');
+        $staff = $this->makeEmployee('helper', ['sisa_cuti' => 5]);
 
         $this->actingAs($hrd->user)->post(route('settings.leaves.types.store'), ['nama' => 'Izin Dinas'])
             ->assertSessionHas('status');
@@ -141,7 +141,7 @@ class LeaveSettingsTest extends TestCase
 
     public function test_unused_leave_type_can_be_deleted_with_its_categories(): void
     {
-        $hrd = $this->makeEmployee('hrd');
+        $hrd = $this->makeEmployee('admin');
         $this->actingAs($hrd->user)->post(route('settings.leaves.types.store'), ['nama' => 'Izin Sementara'])
             ->assertSessionHas('status');
 
@@ -163,7 +163,7 @@ class LeaveSettingsTest extends TestCase
 
     public function test_category_changes_and_new_category_can_be_saved_together(): void
     {
-        $hrd = $this->makeEmployee('hrd');
+        $hrd = $this->makeEmployee('admin');
         $this->actingAs($hrd->user)->post(route('settings.leaves.types.store'), ['nama' => 'Jenis Banyak Kategori'])
             ->assertSessionHas('status');
         $type = LeaveType::query()->where('kode', 'jenis_banyak_kategori')->firstOrFail();
@@ -217,12 +217,12 @@ class LeaveSettingsTest extends TestCase
 
     public function test_annual_quota_reset_is_idempotent_and_respects_employee_override(): void
     {
-        $hrd = $this->makeEmployee('hrd');
-        $defaultEmployee = $this->makeEmployee('karyawan', [
+        $hrd = $this->makeEmployee('admin');
+        $defaultEmployee = $this->makeEmployee('helper', [
             'sisa_cuti' => 2,
             'tahun_kuota_cuti' => 2025,
         ]);
-        $customEmployee = $this->makeEmployee('karyawan', [
+        $customEmployee = $this->makeEmployee('helper', [
             'sisa_cuti' => 1,
             'kuota_cuti_tahunan' => 20,
             'tahun_kuota_cuti' => 2025,
@@ -230,7 +230,7 @@ class LeaveSettingsTest extends TestCase
 
         $this->actingAs($hrd->user)->put(route('settings.leaves.update'), [
             'kuota_tahunan_default' => 15,
-            'kuota_berdasarkan_role' => ['karyawan' => 17],
+            'kuota_berdasarkan_role' => ['helper' => 17],
             'batas_hari_mundur' => 7,
             'batas_rentang_hari' => 90,
             'ukuran_dokumen_maks_kb' => 4096,
@@ -249,16 +249,16 @@ class LeaveSettingsTest extends TestCase
 
     public function test_new_employee_uses_the_configured_role_quota_and_individual_override(): void
     {
-        $hrd = $this->makeEmployee('hrd');
+        $hrd = $this->makeEmployee('admin');
         LeaveSetting::current()->update([
             'kuota_tahunan_default' => 18,
-            'kuota_berdasarkan_role' => ['karyawan' => 16],
+            'kuota_berdasarkan_role' => ['helper' => 16],
         ]);
 
         $employee = app(EmployeeService::class)->create($hrd->user, [
             'email' => 'new.employee@example.test',
             'password' => 'Password123',
-            'role' => 'karyawan',
+            'role' => 'helper',
             'nik' => 'NEW-EMPLOYEE',
             'nama_lengkap' => 'Karyawan Baru',
             'status_kepegawaian' => 'tetap',
@@ -270,7 +270,7 @@ class LeaveSettingsTest extends TestCase
         $employeeWithOverride = app(EmployeeService::class)->create($hrd->user, [
             'email' => 'custom.employee@example.test',
             'password' => 'Password123',
-            'role' => 'karyawan',
+            'role' => 'helper',
             'nik' => 'CUSTOM-EMPLOYEE',
             'nama_lengkap' => 'Karyawan Khusus',
             'status_kepegawaian' => 'tetap',
@@ -282,7 +282,7 @@ class LeaveSettingsTest extends TestCase
 
     public function test_role_quota_configuration_rejects_unknown_roles(): void
     {
-        $hrd = $this->makeEmployee('hrd');
+        $hrd = $this->makeEmployee('admin');
 
         $this->actingAs($hrd->user)->put(route('settings.leaves.update'), [
             'kuota_tahunan_default' => 12,
@@ -295,8 +295,8 @@ class LeaveSettingsTest extends TestCase
 
     public function test_settings_values_control_submission_limits(): void
     {
-        $hrd = $this->makeEmployee('hrd');
-        $staff = $this->makeEmployee('karyawan');
+        $hrd = $this->makeEmployee('admin');
+        $staff = $this->makeEmployee('helper');
 
         $this->actingAs($hrd->user)->put(route('settings.leaves.update'), [
             'kuota_tahunan_default' => 12,

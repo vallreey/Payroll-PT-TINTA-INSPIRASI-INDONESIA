@@ -17,8 +17,8 @@ class DepartmentManagementTest extends TestCase
 
     public function test_only_super_admin_can_manage_departments(): void
     {
-        $admin = User::factory()->approved()->create(['role' => 'super_admin']);
-        $hrd = $this->makeEmployee('hrd');
+        $admin = User::factory()->approved()->create(['role' => 'superadmin']);
+        $hrd = $this->makeEmployee('admin');
 
         $this->actingAs($admin)->get(route('users.departments.index'))->assertOk();
         $this->actingAs($admin)->get(route('users.departments.create'))->assertOk();
@@ -27,9 +27,9 @@ class DepartmentManagementTest extends TestCase
 
     public function test_super_admin_can_create_department_with_multiple_optional_supervisors(): void
     {
-        $admin = User::factory()->approved()->create(['role' => 'super_admin']);
-        $firstSupervisor = $this->makeEmployee('supervisor');
-        $secondSupervisor = $this->makeEmployee('direktur');
+        $admin = User::factory()->approved()->create(['role' => 'superadmin']);
+        $firstSupervisor = $this->makeEmployee('admin');
+        $secondSupervisor = $this->makeEmployee('audit');
 
         $this->actingAs($admin)->post(route('users.departments.store'), [
             'nama_departemen' => 'Operasional',
@@ -60,15 +60,15 @@ class DepartmentManagementTest extends TestCase
 
     public function test_department_supervisors_must_have_an_approval_permission(): void
     {
-        $admin = User::factory()->approved()->create(['role' => 'super_admin']);
-        $employee = $this->makeEmployee('karyawan');
+        $admin = User::factory()->approved()->create(['role' => 'superadmin']);
+        $employee = $this->makeEmployee('helper');
         $approvalOnlyRole = UserRole::query()->create([
             'nama_role' => 'Persetujuan Saja',
             'slug' => 'persetujuan_saja',
             'permissions' => ['attendance.approve'],
             'data_scope' => 'department',
         ]);
-        $approvalOnlyEmployee = $this->makeEmployee('karyawan');
+        $approvalOnlyEmployee = $this->makeEmployee('helper');
         $approvalOnlyEmployee->user->update(['id_role' => $approvalOnlyRole->id_role]);
 
         $this->actingAs($admin)->post(route('users.departments.store'), [
@@ -87,11 +87,11 @@ class DepartmentManagementTest extends TestCase
 
     public function test_deleting_populated_department_requires_a_different_destination_and_moves_employees(): void
     {
-        $admin = User::factory()->approved()->create(['role' => 'super_admin']);
+        $admin = User::factory()->approved()->create(['role' => 'superadmin']);
         $source = $this->departmentNamed('Sumber');
         $destination = $this->departmentNamed('Tujuan');
-        $supervisor = $this->makeEmployee('supervisor', ['id_departemen' => $source->id_departemen]);
-        $employee = $this->makeEmployee('karyawan', ['id_departemen' => $source->id_departemen]);
+        $supervisor = $this->makeEmployee('admin', ['id_departemen' => $source->id_departemen]);
+        $employee = $this->makeEmployee('helper', ['id_departemen' => $source->id_departemen]);
         $source->supervisors()->attach($supervisor->id_karyawan);
 
         $this->actingAs($admin)->delete(route('users.departments.destroy', $source))
@@ -120,10 +120,10 @@ class DepartmentManagementTest extends TestCase
         ]);
         $department = $this->departmentNamed('Operasional');
         $otherDepartment = $this->departmentNamed('Keuangan');
-        $supervisor = $this->makeEmployee('karyawan', ['id_departemen' => $department->id_departemen]);
+        $supervisor = $this->makeEmployee('helper', ['id_departemen' => $department->id_departemen]);
         $supervisor->user->update(['id_role' => $role->id_role]);
-        $departmentEmployee = $this->makeEmployee('karyawan', ['id_departemen' => $department->id_departemen]);
-        $otherEmployee = $this->makeEmployee('karyawan', ['id_departemen' => $otherDepartment->id_departemen]);
+        $departmentEmployee = $this->makeEmployee('helper', ['id_departemen' => $department->id_departemen]);
+        $otherEmployee = $this->makeEmployee('helper', ['id_departemen' => $otherDepartment->id_departemen]);
         $department->supervisors()->attach($supervisor->id_karyawan);
 
         $this->actingAs($supervisor->user)
@@ -138,8 +138,8 @@ class DepartmentManagementTest extends TestCase
     public function test_department_supervisors_are_used_after_direct_manager_and_before_hrd(): void
     {
         $department = $this->departmentNamed('Operasional');
-        $supervisor = $this->makeEmployee('supervisor', ['id_departemen' => $department->id_departemen]);
-        $subject = $this->makeEmployee('karyawan', ['id_departemen' => $department->id_departemen]);
+        $supervisor = $this->makeEmployee('admin', ['id_departemen' => $department->id_departemen]);
+        $subject = $this->makeEmployee('helper', ['id_departemen' => $department->id_departemen]);
         $attendance = $this->makeAttendance($subject, now()->toDateString(), '08:40:00');
         $department->supervisors()->attach($supervisor->id_karyawan);
 
@@ -154,9 +154,9 @@ class DepartmentManagementTest extends TestCase
     public function test_direct_manager_and_department_supervisor_can_both_approve_attendance(): void
     {
         $department = $this->departmentNamed('Operasional');
-        $manager = $this->makeEmployee('supervisor', ['id_departemen' => $department->id_departemen]);
-        $divisionSupervisor = $this->makeEmployee('direktur', ['id_departemen' => $department->id_departemen]);
-        $subject = $this->makeEmployee('karyawan', [
+        $manager = $this->makeEmployee('admin', ['id_departemen' => $department->id_departemen]);
+        $divisionSupervisor = $this->makeEmployee('audit', ['id_departemen' => $department->id_departemen]);
+        $subject = $this->makeEmployee('helper', [
             'id_departemen' => $department->id_departemen,
             'id_atasan' => $manager->id_karyawan,
         ]);
@@ -184,10 +184,10 @@ class DepartmentManagementTest extends TestCase
             'permissions' => ['employees.view'],
             'data_scope' => 'own',
         ]);
-        $manager = $this->makeEmployee('karyawan', ['id_departemen' => $department->id_departemen]);
+        $manager = $this->makeEmployee('helper', ['id_departemen' => $department->id_departemen]);
         $manager->user->update(['id_role' => $role->id_role]);
-        $divisionSupervisor = $this->makeEmployee('supervisor', ['id_departemen' => $department->id_departemen]);
-        $subject = $this->makeEmployee('karyawan', [
+        $divisionSupervisor = $this->makeEmployee('admin', ['id_departemen' => $department->id_departemen]);
+        $subject = $this->makeEmployee('helper', [
             'id_departemen' => $department->id_departemen,
             'id_atasan' => $manager->id_karyawan,
         ]);
@@ -213,10 +213,10 @@ class DepartmentManagementTest extends TestCase
             'permissions' => ['attendance.approve'],
             'data_scope' => 'department',
         ]);
-        $supervisor = $this->makeEmployee('karyawan', ['id_departemen' => $department->id_departemen]);
+        $supervisor = $this->makeEmployee('helper', ['id_departemen' => $department->id_departemen]);
         $supervisor->user->update(['id_role' => $role->id_role]);
-        $subject = $this->makeEmployee('karyawan', ['id_departemen' => $department->id_departemen]);
-        $hrd = $this->makeEmployee('hrd');
+        $subject = $this->makeEmployee('helper', ['id_departemen' => $department->id_departemen]);
+        $hrd = $this->makeEmployee('admin');
         $department->supervisors()->attach($supervisor->id_karyawan);
 
         $service = app(ApprovalService::class);

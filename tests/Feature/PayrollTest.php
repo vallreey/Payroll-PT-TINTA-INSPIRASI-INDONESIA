@@ -36,7 +36,7 @@ class PayrollTest extends TestCase
         parent::tearDown();
     }
 
-    private function staff(array $extra = [], string $role = 'karyawan'): Employee
+    private function staff(array $extra = [], string $role = 'helper'): Employee
     {
         return $this->makeEmployee($role, $extra + ['gaji_pokok' => 3100000, 'tanggal_masuk' => '2025-01-01']);
     }
@@ -64,9 +64,9 @@ class PayrollTest extends TestCase
 
     public function test_hrd_generates_drafts_for_active_employees_with_salary(): void
     {
-        $hrd = $this->staff([], 'hrd');
+        $hrd = $this->staff([], 'admin');
         $a = $this->staff();
-        $noSalary = $this->makeEmployee('karyawan', ['gaji_pokok' => 0]);
+        $noSalary = $this->makeEmployee('helper', ['gaji_pokok' => 0]);
         $inactive = $this->staff(['status' => 'nonaktif']);
         foreach ([$hrd, $a] as $e) {
             $this->attendAllExcept($e);
@@ -84,7 +84,7 @@ class PayrollTest extends TestCase
 
     public function test_generate_is_idempotent_and_never_touches_non_draft_rows(): void
     {
-        $hrd = $this->staff([], 'hrd');
+        $hrd = $this->staff([], 'admin');
         $claimed = $this->staff();
         $this->payroll($claimed, 'pending_approval', ['gaji_bersih' => 1]);
 
@@ -99,7 +99,7 @@ class PayrollTest extends TestCase
     public function test_only_hrd_or_super_admin_can_generate_and_future_periods_are_refused(): void
     {
         $staff = $this->staff();
-        $hrd = $this->staff([], 'hrd');
+        $hrd = $this->staff([], 'admin');
 
         $this->actingAs($staff->user)->post(route('payroll.generate'), ['periode' => '2026-05'])->assertForbidden();
         $this->actingAs($hrd->user)->post(route('payroll.generate'), ['periode' => '2026-09'])->assertSessionHas('error');
@@ -182,7 +182,7 @@ class PayrollTest extends TestCase
 
     public function test_employee_claims_after_period_end_and_supervisor_is_notified(): void
     {
-        $boss = $this->staff([], 'supervisor');
+        $boss = $this->staff([], 'admin');
         $staff = $this->staff(['id_atasan' => $boss->id_karyawan]);
         $this->attendAllExcept($staff);
         $p = $this->payroll($staff, 'draft', ['gaji_bersih' => 999]); // draft basi
@@ -232,7 +232,7 @@ class PayrollTest extends TestCase
 
     public function test_hrd_approves_notifies_then_marks_paid(): void
     {
-        $hrd = $this->staff(['nama_lengkap' => 'Hana HRD'], 'hrd');
+        $hrd = $this->staff(['nama_lengkap' => 'Hana HRD'], 'admin');
         $staff = $this->staff();
         $p = $this->payroll($staff, 'pending_approval');
 
@@ -251,7 +251,7 @@ class PayrollTest extends TestCase
 
     public function test_rejection_notice_includes_reason(): void
     {
-        $hrd = $this->staff([], 'hrd');
+        $hrd = $this->staff([], 'admin');
         $staff = $this->staff();
         $p = $this->payroll($staff, 'pending_approval');
 
@@ -263,7 +263,7 @@ class PayrollTest extends TestCase
 
     public function test_supervisor_approves_only_direct_reports_and_cannot_mark_paid(): void
     {
-        $boss = $this->staff([], 'supervisor');
+        $boss = $this->staff([], 'admin');
         $mine = $this->staff(['id_atasan' => $boss->id_karyawan]);
         $other = $this->staff();
         $pm = $this->payroll($mine, 'pending_approval');
@@ -277,7 +277,7 @@ class PayrollTest extends TestCase
 
     public function test_self_approval_and_self_payment_are_blocked(): void
     {
-        $hrd = $this->staff([], 'hrd');
+        $hrd = $this->staff([], 'admin');
         $own = $this->payroll($hrd, 'pending_approval');
 
         $this->actingAs($hrd->user)->patch(route('payroll.approve', $own))->assertSessionHas('error');
@@ -290,7 +290,7 @@ class PayrollTest extends TestCase
 
     public function test_cannot_skip_states(): void
     {
-        $hrd = $this->staff([], 'hrd');
+        $hrd = $this->staff([], 'admin');
         $staff = $this->staff();
         $draft = $this->payroll($staff, 'draft');
 
@@ -313,7 +313,7 @@ class PayrollTest extends TestCase
 
     public function test_index_shows_summary_to_hrd_but_not_to_employee_and_only_own_rows(): void
     {
-        $hrd = $this->staff(['nama_lengkap' => 'Hana HRD'], 'hrd');
+        $hrd = $this->staff(['nama_lengkap' => 'Hana HRD'], 'admin');
         $a = $this->staff(['nama_lengkap' => 'Ani Staf']);
         $b = $this->staff(['nama_lengkap' => 'Budi Staf']);
         $this->payroll($a, 'paid');
@@ -328,14 +328,14 @@ class PayrollTest extends TestCase
 
     public function test_index_survives_garbage_input(): void
     {
-        $hrd = $this->staff([], 'hrd');
+        $hrd = $this->staff([], 'admin');
 
         $this->actingAs($hrd->user)->get(route('payroll.index', ['periode' => 'abc', 'status' => 'x', 'division' => '9999', 'q' => str_repeat('a', 500)]))->assertOk();
     }
 
     public function test_slip_is_visible_only_within_scope(): void
     {
-        $hrd = $this->staff([], 'hrd');
+        $hrd = $this->staff([], 'admin');
         $a = $this->staff();
         $b = $this->staff();
         $p = $this->payroll($a);

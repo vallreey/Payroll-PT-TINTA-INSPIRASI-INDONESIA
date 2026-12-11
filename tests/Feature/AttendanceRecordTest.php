@@ -84,8 +84,8 @@ class AttendanceRecordTest extends TestCase
             'early_minutes' => 30,
             'late_tolerance_minutes' => 10,
         ]);
-        $boss = $this->makeEmployee('supervisor');
-        $onTime = $this->makeEmployee('karyawan', ['id_atasan' => $boss->id_karyawan]);
+        $boss = $this->makeEmployee('admin');
+        $onTime = $this->makeEmployee('helper', ['id_atasan' => $boss->id_karyawan]);
 
         Carbon::setTestNow('2026-06-22 09:10:00');
         $this->checkIn($onTime->user);
@@ -95,7 +95,7 @@ class AttendanceRecordTest extends TestCase
         $this->assertNotNull($onTimeAttendance->approved_at);
         $this->assertSame(0, Notifikasi::where('id_pengguna', $boss->id_pengguna)->count());
 
-        $late = $this->makeEmployee('karyawan', ['id_atasan' => $boss->id_karyawan]);
+        $late = $this->makeEmployee('helper', ['id_atasan' => $boss->id_karyawan]);
         Carbon::setTestNow('2026-06-22 09:10:01');
         $this->checkIn($late->user);
         $lateAttendance = Attendance::where('id_karyawan', $late->id_karyawan)->firstOrFail();
@@ -184,9 +184,9 @@ class AttendanceRecordTest extends TestCase
         Carbon::setTestNow('2026-06-22 09:00:01');
 
         // 1) punya atasan -> hanya atasan
-        $boss = $this->makeEmployee('supervisor');
-        $hrd = $this->makeEmployee('hrd');
-        $staff = $this->makeEmployee('karyawan', ['id_atasan' => $boss->id_karyawan, 'nama_lengkap' => 'Budi Santoso']);
+        $boss = $this->makeEmployee('admin');
+        $hrd = $this->makeEmployee('admin');
+        $staff = $this->makeEmployee('helper', ['id_atasan' => $boss->id_karyawan, 'nama_lengkap' => 'Budi Santoso']);
         $this->checkIn($staff->user);
 
         $this->assertSame(1, Notifikasi::where('id_pengguna', $boss->id_pengguna)->where('tipe', 'absensi')->count());
@@ -205,7 +205,7 @@ class AttendanceRecordTest extends TestCase
 
         // 3) tanpa atasan dan tanpa HRD -> Super Admin
         $hrd->user->update(['status' => 'nonaktif']);
-        $admin = User::factory()->approved()->create(['role' => 'super_admin']);
+        $admin = User::factory()->approved()->create(['role' => 'superadmin']);
         $another = $this->makeEmployee();
         $this->checkIn($another->user);
         $this->assertSame(1, Notifikasi::where('id_pengguna', $admin->id_pengguna)->count());
@@ -213,7 +213,7 @@ class AttendanceRecordTest extends TestCase
 
     public function test_account_without_employee_record_cannot_record(): void
     {
-        $admin = User::factory()->approved()->create(['role' => 'super_admin']);
+        $admin = User::factory()->approved()->create(['role' => 'superadmin']);
 
         $this->actingAs($admin)->get(route('attendance.record'))->assertOk()->assertSee('belum terhubung dengan data karyawan');
         $this->checkIn($admin)->assertSessionHasErrors('absensi');
@@ -222,7 +222,7 @@ class AttendanceRecordTest extends TestCase
 
     public function test_inactive_employee_cannot_record(): void
     {
-        $employee = $this->makeEmployee('karyawan', ['status' => 'nonaktif']);
+        $employee = $this->makeEmployee('helper', ['status' => 'nonaktif']);
 
         $this->checkIn($employee->user)->assertSessionHasErrors('absensi');
         $this->assertSame(0, Attendance::count());

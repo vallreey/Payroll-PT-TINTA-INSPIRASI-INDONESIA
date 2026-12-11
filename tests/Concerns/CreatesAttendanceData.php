@@ -13,7 +13,7 @@ trait CreatesAttendanceData
 {
     private int $nikCounter = 0;
 
-    protected function makeEmployee(string $role = 'karyawan', array $employee = [], array $user = []): Employee
+    protected function makeEmployee(string $role = 'helper', array $employee = [], array $user = []): Employee
     {
         $account = User::factory()->approved()->create(['role' => $role] + $user);
 

@@ -60,6 +60,8 @@ Route::middleware(['auth', EnsureAccountIsActive::class])->group(function () {
     Route::get('/attendance', [AttendanceController::class, 'index'])->middleware('permission:attendance.view')->name('attendance.index');
     Route::get('/attendance/export/xlsx', [AttendanceController::class, 'exportExcel'])->middleware('permission:attendance.view')->name('attendance.export.xlsx');
     Route::get('/attendance/export/print', [AttendanceController::class, 'exportPrint'])->middleware('permission:attendance.view')->name('attendance.export.print');
+    Route::get('/attendance/{attendance}/edit', [AttendanceController::class, 'edit'])->middleware('role:super_admin')->name('attendance.edit');
+    Route::put('/attendance/{attendance}', [AttendanceController::class, 'update'])->middleware('role:super_admin')->name('attendance.update');
     Route::get('/attendance/{attendance}/foto/{jenis}', [AttendanceController::class, 'photo'])
         ->whereIn('jenis', ['masuk', 'keluar'])->middleware('permission:attendance.view')->name('attendance.photo');
     Route::patch('/attendance/{attendance}/setujui', [AttendanceController::class, 'approve'])->middleware('permission:attendance.approve')->name('attendance.approve');

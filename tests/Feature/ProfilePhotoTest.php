@@ -18,7 +18,7 @@ class ProfilePhotoTest extends TestCase
         Storage::disk('public')->put('profile/old-photo.jpg', 'old photo');
 
         $user = User::factory()->approved()->create([
-            'role' => 'super_admin',
+            'role' => 'superadmin',
             'foto_profil' => 'profile/old-photo.jpg',
         ]);
         $newPhoto = UploadedFile::fake()->image('profile-photo.jpg');
@@ -46,7 +46,7 @@ class ProfilePhotoTest extends TestCase
         Storage::disk('public')->put('profile/old-photo.jpg', 'old photo');
 
         $user = User::factory()->approved()->create([
-            'role' => 'super_admin',
+            'role' => 'superadmin',
             'foto_profil' => 'profile/old-photo.jpg',
         ]);
 
@@ -64,7 +64,7 @@ class ProfilePhotoTest extends TestCase
 
     public function test_profile_page_displays_the_photo_crop_controls(): void
     {
-        $user = User::factory()->approved()->create(['role' => 'super_admin']);
+        $user = User::factory()->approved()->create(['role' => 'superadmin']);
 
         $this->actingAs($user)
             ->get(route('profile.edit'))

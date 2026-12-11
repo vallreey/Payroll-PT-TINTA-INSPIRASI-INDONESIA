@@ -114,6 +114,29 @@ class ApprovalService
         $this->decide($attendance, $approver, 'rejected');
     }
 
+    public function overrideDecision(Attendance $attendance, User $approver, string $decision): void
+    {
+        if (! $approver->isSuperAdmin()) {
+            throw new AttendanceException('Hanya Super Admin yang dapat mengubah status persetujuan.');
+        }
+        if (! in_array($decision, ['approved', 'rejected'], true)) {
+            throw new AttendanceException('Status persetujuan tidak valid.');
+        }
+
+        $attendance->loadMissing('employee.user');
+        if ($attendance->status_persetujuan === $decision) {
+            return;
+        }
+
+        $attendance->forceFill([
+            'status_persetujuan' => $decision,
+            'approved_by' => $approver->id_pengguna,
+            'approved_at' => now(),
+        ])->save();
+
+        $this->notifyEmployeeOfDecision($attendance, $approver, $decision);
+    }
+
     private function decide(Attendance $attendance, User $approver, string $decision): void
     {
         $attendance->loadMissing(['employee.user', 'employee.department.supervisors']);
@@ -150,22 +173,30 @@ class ApprovalService
             throw new AttendanceException('Absensi ini sudah diproses oleh penyetuju lain.');
         }
 
+        $this->notifyEmployeeOfDecision($attendance, $approver, $decision);
+    }
+
+    private function notifyEmployeeOfDecision(Attendance $attendance, User $approver, string $decision): void
+    {
+        $employee = $attendance->employee;
+        $owner = $employee?->user;
+        if (! $employee || ! $owner) {
+            return;
+        }
+
         $tanggal = CarbonImmutable::parse($attendance->tanggal)->locale('id')->translatedFormat('j F Y');
-        $oleh = $approver->nama_tampil;
         $kata = $decision === 'approved' ? 'disetujui' : 'ditolak';
 
-        if ($owner = $attendance->employee?->user) {
-            $this->notifications->send(
-                $owner,
-                'Absensi '.$kata,
-                "Absensi Anda tanggal {$tanggal} telah {$kata} oleh {$oleh}.",
-                'absensi',
-                route('attendance.index', [
-                    'date' => $attendance->tanggal,
-                    'q' => $attendance->employee->nik,
-                    'status' => $decision,
-                ], false),
-            );
-        }
+        $this->notifications->send(
+            $owner,
+            'Absensi '.$kata,
+            "Absensi Anda tanggal {$tanggal} telah {$kata} oleh {$approver->nama_tampil}.",
+            'absensi',
+            route('attendance.index', [
+                'date' => $attendance->tanggal,
+                'q' => $employee->nik,
+                'status' => $decision,
+            ], false),
+        );
     }
 }

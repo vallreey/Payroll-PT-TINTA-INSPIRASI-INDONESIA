@@ -2,7 +2,6 @@
 
 namespace Tests\Feature;
 
-use App\Models\Employee;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Concerns\CreatesAttendanceData;
 use Tests\TestCase;
@@ -19,7 +18,7 @@ class EmployeeIndexTest extends TestCase
     {
         $path = tempnam(sys_get_temp_dir(), 'x');
         file_put_contents($path, $response->baseResponse->getContent());
-        $zip = new ZipArchive();
+        $zip = new ZipArchive;
         $this->assertTrue($zip->open($path) === true);
         $xml = (string) $zip->getFromName('xl/worksheets/sheet1.xml');
         $zip->close();
@@ -30,10 +29,10 @@ class EmployeeIndexTest extends TestCase
 
     public function test_only_management_roles_can_open_the_page(): void
     {
-        $staff = $this->makeEmployee('karyawan');
+        $staff = $this->makeEmployee('helper');
         $this->actingAs($staff->user)->get(route('employees.index'))->assertForbidden();
 
-        foreach (['super_admin', 'hrd', 'direktur', 'supervisor'] as $role) {
+        foreach (['superadmin', 'admin', 'audit', 'admin'] as $role) {
             $this->actingAs($this->makeEmployee($role)->user)->get(route('employees.index'))->assertOk();
         }
 
@@ -43,10 +42,10 @@ class EmployeeIndexTest extends TestCase
 
     public function test_hrd_sees_everyone_and_supervisor_only_the_team(): void
     {
-        $hrd = $this->makeEmployee('hrd', ['nama_lengkap' => 'Hana HRD']);
-        $boss = $this->makeEmployee('supervisor', ['nama_lengkap' => 'Sinta Boss']);
-        $mine = $this->makeEmployee('karyawan', ['nama_lengkap' => 'Anak Buah', 'id_atasan' => $boss->id_karyawan]);
-        $other = $this->makeEmployee('karyawan', ['nama_lengkap' => 'Orang Lain']);
+        $hrd = $this->makeEmployee('admin', ['nama_lengkap' => 'Hana HRD']);
+        $boss = $this->makeEmployee('admin', ['nama_lengkap' => 'Sinta Boss']);
+        $mine = $this->makeEmployee('helper', ['nama_lengkap' => 'Anak Buah', 'id_atasan' => $boss->id_karyawan]);
+        $other = $this->makeEmployee('helper', ['nama_lengkap' => 'Orang Lain']);
 
         $this->actingAs($hrd->user)->get(route('employees.index'))
             ->assertSee('Anak Buah')->assertSee('Orang Lain')->assertSee('Sinta Boss');
@@ -57,11 +56,11 @@ class EmployeeIndexTest extends TestCase
 
     public function test_summary_counts_active_people_by_status_and_gender(): void
     {
-        $hrd = $this->makeEmployee('hrd', ['status_kepegawaian' => 'tetap', 'jenis_kelamin' => 'P']);
-        $this->makeEmployee('karyawan', ['status_kepegawaian' => 'tetap', 'jenis_kelamin' => 'L']);
-        $this->makeEmployee('karyawan', ['status_kepegawaian' => 'kontrak', 'jenis_kelamin' => 'L']);
-        $this->makeEmployee('karyawan', ['status_kepegawaian' => 'percobaan']); // gender belum diisi
-        $this->makeEmployee('karyawan', ['status_kepegawaian' => 'tetap', 'status' => 'nonaktif', 'jenis_kelamin' => 'L']); // tidak dihitung
+        $hrd = $this->makeEmployee('admin', ['status_kepegawaian' => 'tetap', 'jenis_kelamin' => 'P']);
+        $this->makeEmployee('helper', ['status_kepegawaian' => 'tetap', 'jenis_kelamin' => 'L']);
+        $this->makeEmployee('helper', ['status_kepegawaian' => 'kontrak', 'jenis_kelamin' => 'L']);
+        $this->makeEmployee('helper', ['status_kepegawaian' => 'percobaan']); // gender belum diisi
+        $this->makeEmployee('helper', ['status_kepegawaian' => 'tetap', 'status' => 'nonaktif', 'jenis_kelamin' => 'L']); // tidak dihitung
 
         $response = $this->actingAs($hrd->user)->get(route('employees.index'))->assertOk();
         $response->assertViewHas('summary', fn ($s) => $s['total'] === 4
@@ -73,11 +72,11 @@ class EmployeeIndexTest extends TestCase
 
     public function test_filters_by_status_division_search_and_join_date(): void
     {
-        $hrd = $this->makeEmployee('hrd');
+        $hrd = $this->makeEmployee('admin');
         $marketing = $this->departmentNamed('Marketing')->id_departemen;
-        $this->makeEmployee('karyawan', ['nama_lengkap' => 'Andi Tetap', 'status_kepegawaian' => 'tetap', 'id_departemen' => $marketing, 'tanggal_masuk' => '2024-01-10']);
-        $this->makeEmployee('karyawan', ['nama_lengkap' => 'Budi Kontrak', 'status_kepegawaian' => 'kontrak', 'tanggal_masuk' => '2026-03-01']);
-        $this->makeEmployee('karyawan', ['nama_lengkap' => 'Cici Resign', 'status' => 'nonaktif']);
+        $this->makeEmployee('helper', ['nama_lengkap' => 'Andi Tetap', 'status_kepegawaian' => 'tetap', 'id_departemen' => $marketing, 'tanggal_masuk' => '2024-01-10']);
+        $this->makeEmployee('helper', ['nama_lengkap' => 'Budi Kontrak', 'status_kepegawaian' => 'kontrak', 'tanggal_masuk' => '2026-03-01']);
+        $this->makeEmployee('helper', ['nama_lengkap' => 'Cici Resign', 'status' => 'nonaktif']);
 
         $get = fn (array $q) => $this->actingAs($hrd->user)->get(route('employees.index', $q));
 
@@ -93,10 +92,10 @@ class EmployeeIndexTest extends TestCase
 
     public function test_unapproved_registrants_are_not_listed_or_counted(): void
     {
-        $hrd = $this->makeEmployee('hrd');
-        $this->makeEmployee('karyawan', ['nama_lengkap' => 'Sudah Disetujui']);
-        $this->makeEmployee('karyawan', ['nama_lengkap' => 'Calon Menunggu'], ['status_persetujuan' => 'pending']);
-        $this->makeEmployee('karyawan', ['nama_lengkap' => 'Calon Ditolak'], ['status_persetujuan' => 'rejected']);
+        $hrd = $this->makeEmployee('admin');
+        $this->makeEmployee('helper', ['nama_lengkap' => 'Sudah Disetujui']);
+        $this->makeEmployee('helper', ['nama_lengkap' => 'Calon Menunggu'], ['status_persetujuan' => 'pending']);
+        $this->makeEmployee('helper', ['nama_lengkap' => 'Calon Ditolak'], ['status_persetujuan' => 'rejected']);
 
         $this->actingAs($hrd->user)->get(route('employees.index'))
             ->assertSee('Sudah Disetujui')->assertDontSee('Calon Menunggu')->assertDontSee('Calon Ditolak')
@@ -105,24 +104,24 @@ class EmployeeIndexTest extends TestCase
 
     public function test_pagination_and_add_button_visibility(): void
     {
-        $hrd = $this->makeEmployee('hrd', ['nama_lengkap' => 'AAA Hrd']);
+        $hrd = $this->makeEmployee('admin', ['nama_lengkap' => 'AAA Hrd']);
         for ($i = 1; $i <= 12; $i++) {
-            $this->makeEmployee('karyawan', ['nama_lengkap' => sprintf('Pegawai %02d', $i)]);
+            $this->makeEmployee('helper', ['nama_lengkap' => sprintf('Pegawai %02d', $i)]);
         }
 
         $this->actingAs($hrd->user)->get(route('employees.index'))->assertSee(route('employees.create'), false)->assertSee('Pegawai 08')->assertDontSee('Pegawai 11');
         $this->actingAs($hrd->user)->get(route('employees.index', ['page' => 2]))->assertSee('Pegawai 11');
 
         // Direktur boleh melihat tetapi tidak boleh menambah
-        $ceo = $this->makeEmployee('direktur');
+        $ceo = $this->makeEmployee('audit');
         $this->actingAs($ceo->user)->get(route('employees.index'))->assertOk()->assertDontSee(route('employees.create'), false);
     }
 
     public function test_excel_export_has_no_salary_or_bank_data_and_respects_filters(): void
     {
-        $hrd = $this->makeEmployee('hrd');
-        $this->makeEmployee('karyawan', ['nama_lengkap' => 'Andi Tetap', 'status_kepegawaian' => 'tetap', 'gaji_pokok' => 7654321, 'no_rekening' => '1234567890']);
-        $this->makeEmployee('karyawan', ['nama_lengkap' => 'Budi Kontrak', 'status_kepegawaian' => 'kontrak']);
+        $hrd = $this->makeEmployee('admin');
+        $this->makeEmployee('helper', ['nama_lengkap' => 'Andi Tetap', 'status_kepegawaian' => 'tetap', 'gaji_pokok' => 7654321, 'no_rekening' => '1234567890']);
+        $this->makeEmployee('helper', ['nama_lengkap' => 'Budi Kontrak', 'status_kepegawaian' => 'kontrak']);
 
         $response = $this->actingAs($hrd->user)->get(route('employees.export.xlsx', ['status' => 'tetap']));
         $response->assertOk();
@@ -138,9 +137,9 @@ class EmployeeIndexTest extends TestCase
 
     public function test_exports_only_include_visible_people_and_require_a_management_role(): void
     {
-        $boss = $this->makeEmployee('supervisor');
-        $this->makeEmployee('karyawan', ['nama_lengkap' => 'Anak Buah', 'id_atasan' => $boss->id_karyawan]);
-        $this->makeEmployee('karyawan', ['nama_lengkap' => 'Orang Lain']);
+        $boss = $this->makeEmployee('admin');
+        $this->makeEmployee('helper', ['nama_lengkap' => 'Anak Buah', 'id_atasan' => $boss->id_karyawan]);
+        $this->makeEmployee('helper', ['nama_lengkap' => 'Orang Lain']);
 
         $xml = $this->sheetXml($this->actingAs($boss->user)->get(route('employees.export.xlsx')));
         $this->assertStringContainsString('Anak Buah', $xml);
@@ -148,7 +147,7 @@ class EmployeeIndexTest extends TestCase
 
         $this->actingAs($boss->user)->get(route('employees.export.print'))->assertOk()->assertSee('Daftar Karyawan')->assertSee('Anak Buah');
 
-        $staff = $this->makeEmployee('karyawan');
+        $staff = $this->makeEmployee('helper');
         $this->actingAs($staff->user)->get(route('employees.export.xlsx'))->assertForbidden();
         $this->actingAs($staff->user)->get(route('employees.export.print'))->assertForbidden();
     }

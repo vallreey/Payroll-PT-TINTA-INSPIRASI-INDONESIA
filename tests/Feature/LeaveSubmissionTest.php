@@ -45,8 +45,8 @@ class LeaveSubmissionTest extends TestCase
 
     public function test_employee_submits_leave_and_direct_supervisor_is_notified(): void
     {
-        $boss = $this->makeEmployee('supervisor');
-        $staff = $this->makeEmployee('karyawan', ['id_atasan' => $boss->id_karyawan]);
+        $boss = $this->makeEmployee('admin');
+        $staff = $this->makeEmployee('helper', ['id_atasan' => $boss->id_karyawan]);
 
         $this->actingAs($staff->user)->post(route('leaves.store'), $this->payload())
             ->assertRedirect(route('leaves.index'))->assertSessionHas('status');
@@ -67,8 +67,8 @@ class LeaveSubmissionTest extends TestCase
 
     public function test_without_supervisor_all_hrd_are_notified_but_never_the_submitter(): void
     {
-        $hrd = $this->makeEmployee('hrd');
-        $staff = $this->makeEmployee('karyawan');
+        $hrd = $this->makeEmployee('admin');
+        $staff = $this->makeEmployee('helper');
 
         $this->actingAs($staff->user)->post(route('leaves.store'), $this->payload(['jenis' => 'izin', 'sub_jenis' => 'Izin Lainnya']));
         $this->assertSame('izin', Notifikasi::where('id_pengguna', $hrd->id_pengguna)->value('tipe'));
@@ -81,7 +81,7 @@ class LeaveSubmissionTest extends TestCase
 
     public function test_total_days_counts_working_days_only(): void
     {
-        $staff = $this->makeEmployee('karyawan');
+        $staff = $this->makeEmployee('helper');
         config(['payroll.holidays' => ['2026-06-25']]);
 
         // Rabu-Senin: Rab, (Kam libur), Jum, Sab, Min, Sen = 3 hari kerja
@@ -92,7 +92,7 @@ class LeaveSubmissionTest extends TestCase
 
     public function test_range_without_working_days_is_rejected(): void
     {
-        $staff = $this->makeEmployee('karyawan');
+        $staff = $this->makeEmployee('helper');
 
         $this->actingAs($staff->user)->post(route('leaves.store'), $this->payload(['tanggal_mulai' => '2026-06-27', 'tanggal_selesai' => '2026-06-28']))
             ->assertSessionHas('error');
@@ -102,7 +102,7 @@ class LeaveSubmissionTest extends TestCase
 
     public function test_leave_beyond_quota_is_rejected(): void
     {
-        $staff = $this->makeEmployee('karyawan', ['sisa_cuti' => 2]);
+        $staff = $this->makeEmployee('helper', ['sisa_cuti' => 2]);
 
         $this->actingAs($staff->user)->post(route('leaves.store'), $this->payload())
             ->assertSessionHas('error');
@@ -112,7 +112,7 @@ class LeaveSubmissionTest extends TestCase
 
     public function test_pending_leave_reserves_quota(): void
     {
-        $staff = $this->makeEmployee('karyawan', ['sisa_cuti' => 4]);
+        $staff = $this->makeEmployee('helper', ['sisa_cuti' => 4]);
 
         $this->actingAs($staff->user)->post(route('leaves.store'), $this->payload()); // 3 hari, tersisa 1
         $this->actingAs($staff->user)->post(route('leaves.store'), $this->payload(['tanggal_mulai' => '2026-07-06', 'tanggal_selesai' => '2026-07-07']))
@@ -123,7 +123,7 @@ class LeaveSubmissionTest extends TestCase
 
     public function test_non_quota_leave_types_ignore_quota(): void
     {
-        $staff = $this->makeEmployee('karyawan', ['sisa_cuti' => 0]);
+        $staff = $this->makeEmployee('helper', ['sisa_cuti' => 0]);
 
         $this->actingAs($staff->user)->post(route('leaves.store'), $this->payload(['sub_jenis' => 'Cuti Menikah']))
             ->assertSessionHas('status');
@@ -133,7 +133,7 @@ class LeaveSubmissionTest extends TestCase
 
     public function test_overlapping_request_is_rejected_but_rejected_ones_do_not_block(): void
     {
-        $staff = $this->makeEmployee('karyawan');
+        $staff = $this->makeEmployee('helper');
         $this->actingAs($staff->user)->post(route('leaves.store'), $this->payload());
 
         $this->actingAs($staff->user)->post(route('leaves.store'), $this->payload(['tanggal_mulai' => '2026-06-26', 'tanggal_selesai' => '2026-06-30']))
@@ -147,7 +147,7 @@ class LeaveSubmissionTest extends TestCase
 
     public function test_sick_leave_longer_than_a_day_requires_document(): void
     {
-        $staff = $this->makeEmployee('karyawan');
+        $staff = $this->makeEmployee('helper');
         $sick = $this->payload(['jenis' => 'sakit', 'sub_jenis' => 'Sakit']);
 
         $this->actingAs($staff->user)->post(route('leaves.store'), $sick)->assertSessionHas('error');
@@ -162,7 +162,7 @@ class LeaveSubmissionTest extends TestCase
 
     public function test_one_day_sick_leave_needs_no_document(): void
     {
-        $staff = $this->makeEmployee('karyawan');
+        $staff = $this->makeEmployee('helper');
 
         $this->actingAs($staff->user)->post(route('leaves.store'), $this->payload([
             'jenis' => 'sakit', 'sub_jenis' => 'Sakit', 'tanggal_mulai' => '2026-06-22', 'tanggal_selesai' => '2026-06-22',
@@ -171,7 +171,7 @@ class LeaveSubmissionTest extends TestCase
 
     public function test_failed_submission_does_not_leave_orphan_upload(): void
     {
-        $staff = $this->makeEmployee('karyawan', ['sisa_cuti' => 0]);
+        $staff = $this->makeEmployee('helper', ['sisa_cuti' => 0]);
         $file = UploadedFile::fake()->create('lampiran.pdf', 50, 'application/pdf');
 
         $this->actingAs($staff->user)->post(route('leaves.store'), $this->payload() + ['dokumen' => $file])
@@ -182,7 +182,7 @@ class LeaveSubmissionTest extends TestCase
 
     public function test_validation_rejects_bad_input(): void
     {
-        $staff = $this->makeEmployee('karyawan');
+        $staff = $this->makeEmployee('helper');
 
         $this->actingAs($staff->user)->post(route('leaves.store'), $this->payload(['sub_jenis' => 'Cuti Palsu']))->assertSessionHasErrors('sub_jenis');
         $this->actingAs($staff->user)->post(route('leaves.store'), $this->payload(['sub_jenis' => null]))->assertSessionHasErrors('sub_jenis');
@@ -196,7 +196,7 @@ class LeaveSubmissionTest extends TestCase
 
     public function test_start_date_too_far_in_the_past_is_rejected(): void
     {
-        $staff = $this->makeEmployee('karyawan');
+        $staff = $this->makeEmployee('helper');
 
         $this->actingAs($staff->user)->post(route('leaves.store'), $this->payload(['jenis' => 'izin', 'sub_jenis' => 'Izin Lainnya', 'tanggal_mulai' => '2026-06-01', 'tanggal_selesai' => '2026-06-02']))
             ->assertSessionHas('error');
@@ -204,7 +204,7 @@ class LeaveSubmissionTest extends TestCase
 
     public function test_account_without_employee_record_cannot_submit(): void
     {
-        $account = User::factory()->approved()->create(['role' => 'super_admin']);
+        $account = User::factory()->approved()->create(['role' => 'superadmin']);
 
         $this->actingAs($account)->post(route('leaves.store'), $this->payload())->assertForbidden();
         $this->actingAs($account)->get(route('leaves.create'))->assertForbidden();
@@ -212,7 +212,7 @@ class LeaveSubmissionTest extends TestCase
 
     public function test_create_form_renders_with_remaining_quota(): void
     {
-        $staff = $this->makeEmployee('karyawan', ['sisa_cuti' => 9]);
+        $staff = $this->makeEmployee('helper', ['sisa_cuti' => 9]);
 
         $this->actingAs($staff->user)->get(route('leaves.create'))->assertOk()->assertSee('9 hari');
     }

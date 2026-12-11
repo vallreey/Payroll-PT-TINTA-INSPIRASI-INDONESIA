@@ -46,8 +46,8 @@ class LeaveApprovalTest extends TestCase
 
     public function test_hrd_approves_deducts_quota_and_notifies_employee(): void
     {
-        $hrd = $this->makeEmployee('hrd', ['nama_lengkap' => 'Hana HRD']);
-        $staff = $this->makeEmployee('karyawan', ['sisa_cuti' => 10]);
+        $hrd = $this->makeEmployee('admin', ['nama_lengkap' => 'Hana HRD']);
+        $staff = $this->makeEmployee('helper', ['sisa_cuti' => 10]);
         $leave = $this->leave($staff);
 
         $this->actingAs($hrd->user)->patch(route('leaves.approve', $leave), ['catatan' => 'Selamat berlibur'])
@@ -73,8 +73,8 @@ class LeaveApprovalTest extends TestCase
 
     public function test_approving_non_quota_leave_does_not_touch_quota(): void
     {
-        $hrd = $this->makeEmployee('hrd');
-        $staff = $this->makeEmployee('karyawan', ['sisa_cuti' => 10]);
+        $hrd = $this->makeEmployee('admin');
+        $staff = $this->makeEmployee('helper', ['sisa_cuti' => 10]);
         $sick = $this->leave($staff, ['jenis' => 'sakit', 'sub_jenis' => 'Sakit']);
         $marriage = $this->leave($staff, ['sub_jenis' => 'Cuti Menikah', 'tanggal_mulai' => '2026-07-06', 'tanggal_selesai' => '2026-07-08']);
 
@@ -87,8 +87,8 @@ class LeaveApprovalTest extends TestCase
 
     public function test_approval_fails_atomically_when_quota_no_longer_sufficient(): void
     {
-        $hrd = $this->makeEmployee('hrd');
-        $staff = $this->makeEmployee('karyawan', ['sisa_cuti' => 2]);
+        $hrd = $this->makeEmployee('admin');
+        $staff = $this->makeEmployee('helper', ['sisa_cuti' => 2]);
         $leave = $this->leave($staff); // 3 hari, kuota habis dipakai pengajuan lain sejak diajukan
 
         $this->actingAs($hrd->user)->patch(route('leaves.approve', $leave))->assertSessionHas('error');
@@ -100,8 +100,8 @@ class LeaveApprovalTest extends TestCase
 
     public function test_rejection_requires_a_reason_and_notifies_with_it(): void
     {
-        $hrd = $this->makeEmployee('hrd');
-        $staff = $this->makeEmployee('karyawan', ['sisa_cuti' => 10]);
+        $hrd = $this->makeEmployee('admin');
+        $staff = $this->makeEmployee('helper', ['sisa_cuti' => 10]);
         $leave = $this->leave($staff);
 
         $this->actingAs($hrd->user)->patch(route('leaves.reject', $leave), ['catatan' => ''])->assertSessionHasErrors('catatan');
@@ -123,9 +123,9 @@ class LeaveApprovalTest extends TestCase
 
     public function test_supervisor_decides_only_for_direct_reports(): void
     {
-        $boss = $this->makeEmployee('supervisor');
-        $mine = $this->makeEmployee('karyawan', ['id_atasan' => $boss->id_karyawan]);
-        $notMine = $this->makeEmployee('karyawan');
+        $boss = $this->makeEmployee('admin');
+        $mine = $this->makeEmployee('helper', ['id_atasan' => $boss->id_karyawan]);
+        $notMine = $this->makeEmployee('helper');
         $a = $this->leave($mine);
         $b = $this->leave($notMine);
 
@@ -138,7 +138,7 @@ class LeaveApprovalTest extends TestCase
 
     public function test_approver_cannot_approve_own_request(): void
     {
-        $hrd = $this->makeEmployee('hrd');
+        $hrd = $this->makeEmployee('admin');
         $own = $this->leave($hrd);
 
         $this->actingAs($hrd->user)->patch(route('leaves.approve', $own))->assertForbidden();
@@ -147,8 +147,8 @@ class LeaveApprovalTest extends TestCase
 
     public function test_regular_employee_cannot_decide(): void
     {
-        $staff = $this->makeEmployee('karyawan');
-        $other = $this->makeEmployee('karyawan');
+        $staff = $this->makeEmployee('helper');
+        $other = $this->makeEmployee('helper');
         $leave = $this->leave($other);
 
         $this->actingAs($staff->user)->patch(route('leaves.approve', $leave))->assertForbidden();
@@ -158,8 +158,8 @@ class LeaveApprovalTest extends TestCase
 
     public function test_already_processed_request_cannot_be_decided_again(): void
     {
-        $hrd = $this->makeEmployee('hrd');
-        $staff = $this->makeEmployee('karyawan', ['sisa_cuti' => 10]);
+        $hrd = $this->makeEmployee('admin');
+        $staff = $this->makeEmployee('helper', ['sisa_cuti' => 10]);
         $leave = $this->leave($staff);
 
         $this->actingAs($hrd->user)->patch(route('leaves.approve', $leave));
@@ -172,11 +172,11 @@ class LeaveApprovalTest extends TestCase
 
     public function test_document_is_visible_only_to_those_who_may_see_the_employee(): void
     {
-        $hrd = $this->makeEmployee('hrd');
-        $boss = $this->makeEmployee('supervisor');
-        $staff = $this->makeEmployee('karyawan', ['id_atasan' => $boss->id_karyawan]);
-        $stranger = $this->makeEmployee('karyawan');
-        $otherBoss = $this->makeEmployee('supervisor');
+        $hrd = $this->makeEmployee('admin');
+        $boss = $this->makeEmployee('admin');
+        $staff = $this->makeEmployee('helper', ['id_atasan' => $boss->id_karyawan]);
+        $stranger = $this->makeEmployee('helper');
+        $otherBoss = $this->makeEmployee('admin');
 
         Storage::disk('local')->put('izin-cuti/2026/06/surat.pdf', '%PDF-1.4 test');
         $leave = $this->leave($staff, ['dokumen' => 'izin-cuti/2026/06/surat.pdf']);

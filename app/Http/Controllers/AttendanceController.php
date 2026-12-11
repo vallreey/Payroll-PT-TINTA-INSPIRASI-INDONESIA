@@ -8,6 +8,7 @@ use App\Models\Department;
 use App\Models\Employee;
 use App\Models\User;
 use App\Services\ApprovalService;
+use App\Services\AttendanceService;
 use App\Services\AttendanceSummary;
 use App\Support\SimpleXlsx;
 use App\Support\WorkCalendar;
@@ -16,6 +17,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
@@ -59,9 +61,57 @@ class AttendanceController extends Controller
             'summary' => $isManager ? $summary->forDate(Employee::query()->visibleTo($user), $summaryDate) : null,
             'summaryDate' => $summaryDate,
             'canRecord' => $user->employee !== null,
+            'canEditAttendance' => $user->isSuperAdmin(),
             'canManageAttendanceSettings' => $user->role === 'super_admin',
             'attendanceSettings' => WorkCalendar::settings(),
         ]);
+    }
+
+    public function edit(Request $request, Attendance $attendance): View
+    {
+        $this->authorizeEdit($request->user());
+
+        return view('attendance.edit', [
+            'attendance' => $attendance->load('employee'),
+        ]);
+    }
+
+    public function update(Request $request, Attendance $attendance, AttendanceService $attendanceService): RedirectResponse
+    {
+        $this->authorizeEdit($request->user());
+
+        $validated = $request->validate([
+            'jam_masuk' => ['required', 'date_format:H:i'],
+            'jam_keluar' => ['present', 'nullable', 'date_format:H:i', 'after:jam_masuk'],
+            'status_persetujuan' => ['sometimes', 'nullable', 'in:approved,rejected'],
+        ]);
+
+        $jamMasuk = $validated['jam_masuk'] === substr($attendance->jam_masuk, 0, 5)
+            ? $attendance->jam_masuk
+            : $validated['jam_masuk'].':00';
+        $jamKeluar = $validated['jam_keluar'] === null
+            ? null
+            : ($validated['jam_keluar'] === substr($attendance->jam_keluar ?? '', 0, 5)
+                ? $attendance->jam_keluar
+                : $validated['jam_keluar'].':00');
+        $checkIn = CarbonImmutable::parse($attendance->tanggal)
+            ->setTimeFromTimeString($jamMasuk);
+
+        DB::transaction(function () use ($attendance, $attendanceService, $checkIn, $jamKeluar, $jamMasuk, $request, $validated): void {
+            $attendance->forceFill([
+                'jam_masuk' => $jamMasuk,
+                'jam_keluar' => $jamKeluar,
+                'status' => $attendanceService->statusFor($checkIn),
+            ])->save();
+
+            if (isset($validated['status_persetujuan'])) {
+                $this->approvals->overrideDecision($attendance, $request->user(), $validated['status_persetujuan']);
+            }
+        });
+
+        return redirect()
+            ->route('attendance.index', ['date' => $attendance->tanggal])
+            ->with('status', 'Absensi berhasil diperbarui.');
     }
 
     public function approve(Request $request, Attendance $attendance): RedirectResponse
@@ -160,6 +210,11 @@ class AttendanceController extends Controller
     {
         $allowed = Employee::query()->visibleTo($user)->whereKey($attendance->id_karyawan)->exists();
         abort_unless($allowed, 403);
+    }
+
+    private function authorizeEdit(User $user): void
+    {
+        abort_unless($user->isSuperAdmin(), 403, 'Hanya Super Admin yang dapat mengubah absensi.');
     }
 
     /** @return array{date: ?CarbonImmutable, division: ?int, status: ?string, q: string} */

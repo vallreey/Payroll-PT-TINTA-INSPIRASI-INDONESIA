@@ -14,7 +14,7 @@ class DashboardViewTest extends TestCase
 
     public function test_dashboard_uses_management_layout_for_authenticated_users(): void
     {
-        $user = User::factory()->approved()->create(['role' => 'karyawan']);
+        $user = User::factory()->approved()->create(['role' => 'helper']);
 
         $response = $this->actingAs($user)->get('/dashboard');
 
@@ -28,7 +28,7 @@ class DashboardViewTest extends TestCase
 
     public function test_settings_page_shows_icons_for_every_setting_card(): void
     {
-        $user = User::factory()->approved()->create(['role' => 'super_admin']);
+        $user = User::factory()->approved()->create(['role' => 'superadmin']);
 
         $response = $this->actingAs($user)->get(route('settings.index'));
 
@@ -41,7 +41,7 @@ class DashboardViewTest extends TestCase
 
     public function test_attendance_page_renders_real_attendance_data(): void
     {
-        $hrd = User::factory()->approved()->create(['role' => 'hrd']);
+        $hrd = User::factory()->approved()->create(['role' => 'admin']);
         $employee = Employee::create([
             'id_pengguna' => User::factory()->approved()->create()->id_pengguna,
             'nik' => '3302000000000099',

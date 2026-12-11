@@ -32,7 +32,7 @@ class AttendanceExportTest extends TestCase
     {
         $path = tempnam(sys_get_temp_dir(), 'x');
         file_put_contents($path, $response->baseResponse->getContent());
-        $zip = new ZipArchive();
+        $zip = new ZipArchive;
         $this->assertTrue($zip->open($path) === true, 'respons harus berupa file zip/xlsx yang valid');
         $xml = $zip->getFromName('xl/worksheets/sheet1.xml');
         $zip->close();
@@ -43,9 +43,9 @@ class AttendanceExportTest extends TestCase
 
     public function test_excel_export_is_a_valid_xlsx_that_respects_filters(): void
     {
-        $hrd = $this->makeEmployee('hrd');
-        $a = $this->makeEmployee('karyawan', ['nama_lengkap' => 'Andi Hadir', 'id_departemen' => $this->departmentNamed('Marketing')->id_departemen]);
-        $b = $this->makeEmployee('karyawan', ['nama_lengkap' => 'Budi Kemarin']);
+        $hrd = $this->makeEmployee('admin');
+        $a = $this->makeEmployee('helper', ['nama_lengkap' => 'Andi Hadir', 'id_departemen' => $this->departmentNamed('Marketing')->id_departemen]);
+        $b = $this->makeEmployee('helper', ['nama_lengkap' => 'Budi Kemarin']);
         $this->makeAttendance($a, '2026-06-22', '09:30:00');
         $this->makeAttendance($b, '2026-06-19', '08:40:00');
 
@@ -67,8 +67,8 @@ class AttendanceExportTest extends TestCase
 
     public function test_excel_export_only_contains_rows_the_user_may_see(): void
     {
-        $me = $this->makeEmployee('karyawan', ['nama_lengkap' => 'Saya Sendiri']);
-        $other = $this->makeEmployee('karyawan', ['nama_lengkap' => 'Orang Lain']);
+        $me = $this->makeEmployee('helper', ['nama_lengkap' => 'Saya Sendiri']);
+        $other = $this->makeEmployee('helper', ['nama_lengkap' => 'Orang Lain']);
         $this->makeAttendance($me, '2026-06-22', '08:40:00');
         $this->makeAttendance($other, '2026-06-22', '08:41:00');
 
@@ -80,8 +80,8 @@ class AttendanceExportTest extends TestCase
 
     public function test_excel_cells_are_text_so_formulas_in_names_never_run(): void
     {
-        $hrd = $this->makeEmployee('hrd');
-        $evil = $this->makeEmployee('karyawan', ['nama_lengkap' => '=HYPERLINK("http://evil.test","klik") <script>']);
+        $hrd = $this->makeEmployee('admin');
+        $evil = $this->makeEmployee('helper', ['nama_lengkap' => '=HYPERLINK("http://evil.test","klik") <script>']);
         $this->makeAttendance($evil, '2026-06-22', '08:40:00');
 
         $xml = $this->sheetXml($this->actingAs($hrd->user)->get(route('attendance.export.xlsx')));
@@ -93,8 +93,8 @@ class AttendanceExportTest extends TestCase
 
     public function test_print_page_lists_rows_and_requires_login(): void
     {
-        $hrd = $this->makeEmployee('hrd');
-        $a = $this->makeEmployee('karyawan', ['nama_lengkap' => 'Andi Cetak']);
+        $hrd = $this->makeEmployee('admin');
+        $a = $this->makeEmployee('helper', ['nama_lengkap' => 'Andi Cetak']);
         $this->makeAttendance($a, '2026-06-22', '08:40:00');
 
         $this->actingAs($hrd->user)->get(route('attendance.export.print'))

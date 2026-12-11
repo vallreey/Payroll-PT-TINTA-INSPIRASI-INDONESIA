@@ -21,14 +21,14 @@ class UserManagementTest extends TestCase
     // Super Admin tanpa data karyawan (akun administrasi)
     private function admin(array $over = []): User
     {
-        return User::factory()->approved()->create(['role' => 'super_admin', 'username' => 'admin'.uniqid()] + $over);
+        return User::factory()->approved()->create(['role' => 'superadmin', 'username' => 'admin'.uniqid()] + $over);
     }
 
     public function test_only_super_admin_can_open_user_management(): void
     {
         $this->actingAs($this->admin())->get(route('users.index'))->assertOk();
 
-        foreach (['hrd', 'direktur', 'supervisor', 'karyawan'] as $role) {
+        foreach (['admin', 'audit', 'admin', 'helper'] as $role) {
             $user = $this->makeEmployee($role)->user;
             $this->actingAs($user)->get(route('users.index'))->assertForbidden();
             $this->actingAs($user)->get(route('users.create'))->assertForbidden();
@@ -57,8 +57,8 @@ class UserManagementTest extends TestCase
     public function test_summary_cards_count_all_accounts_by_status(): void
     {
         $admin = $this->admin();
-        $this->makeEmployee('karyawan');                                    // aktif
-        $this->makeEmployee('karyawan', [], ['status' => 'nonaktif']);       // nonaktif
+        $this->makeEmployee('helper');                                    // aktif
+        $this->makeEmployee('helper', [], ['status' => 'nonaktif']);       // nonaktif
         User::factory()->create(['status_persetujuan' => 'pending']);       // menunggu
         User::factory()->create(['status_persetujuan' => 'pending']);       // menunggu
         User::factory()->create(['status_persetujuan' => 'rejected']);      // ditolak
@@ -71,16 +71,16 @@ class UserManagementTest extends TestCase
     public function test_list_filters_by_role_tab_status_search_and_registration_date(): void
     {
         $admin = $this->admin(['email' => 'root@example.com']);
-        $this->makeEmployee('hrd', ['nama_lengkap' => 'Hana Hrd']);
-        $this->makeEmployee('supervisor', ['nama_lengkap' => 'Sinta Supervisor']);
-        $this->makeEmployee('direktur', ['nama_lengkap' => 'Dedi Direktur']);
-        $old = $this->makeEmployee('karyawan', ['nama_lengkap' => 'Orang Lama'], ['status' => 'nonaktif']);
+        $this->makeEmployee('admin', ['nama_lengkap' => 'Hana Hrd']);
+        $this->makeEmployee('admin', ['nama_lengkap' => 'Sinta Supervisor']);
+        $this->makeEmployee('audit', ['nama_lengkap' => 'Dedi Direktur']);
+        $old = $this->makeEmployee('helper', ['nama_lengkap' => 'Orang Lama'], ['status' => 'nonaktif']);
         $old->user->forceFill(['created_at' => '2025-01-15 10:00:00'])->save();
         User::factory()->create(['email' => 'pending@example.com', 'status_persetujuan' => 'pending']);
 
         $get = fn (array $q) => $this->actingAs($admin)->get(route('users.index', $q));
 
-        $get(['role' => 'hrd'])->assertSee('Hana Hrd')->assertDontSee('Sinta Supervisor');
+        $get(['role' => 'admin'])->assertSee('Hana Hrd')->assertDontSee('Sinta Supervisor');
         $get(['role' => 'lainnya'])->assertSee('Sinta Supervisor')->assertSee('Dedi Direktur')->assertDontSee('Hana Hrd');
         $get(['status' => 'nonaktif'])->assertSee('Orang Lama')->assertDontSee('Hana Hrd');
         $get(['status' => 'menunggu'])->assertSee('pending@example.com')->assertDontSee('Hana Hrd');
@@ -109,11 +109,11 @@ class UserManagementTest extends TestCase
         $admin = $this->admin();
 
         $this->actingAs($admin)->post(route('users.store'), [
-            'role' => 'super_admin', 'email' => 'root2@example.com', 'username' => 'root2', 'password' => 'rahasia123',
+            'role' => 'superadmin', 'email' => 'root2@example.com', 'username' => 'root2', 'password' => 'rahasia123',
         ])->assertRedirect(route('users.index'))->assertSessionHas('status');
 
         $user = User::where('email', 'root2@example.com')->firstOrFail();
-        $this->assertSame('super_admin', $user->role);
+        $this->assertSame('superadmin', $user->role);
         $this->assertSame('approved', $user->status_persetujuan);
         $this->assertSame($admin->id_pengguna, $user->approved_by);
         $this->assertNull($user->employee);
@@ -126,11 +126,11 @@ class UserManagementTest extends TestCase
         $admin = $this->admin();
 
         $this->actingAs($admin)->post(route('users.store'), [
-            'role' => 'hrd', 'email' => 'hana@example.com', 'password' => 'rahasia123', 'nama_lengkap' => 'Hana Baru', 'nik' => 'HR-001',
+            'role' => 'admin', 'email' => 'hana@example.com', 'password' => 'rahasia123', 'nama_lengkap' => 'Hana Baru', 'nik' => 'HR-001',
         ])->assertSessionHasNoErrors();
 
         $user = User::where('email', 'hana@example.com')->firstOrFail();
-        $this->assertSame('hrd', $user->role);
+        $this->assertSame('admin', $user->role);
         $this->assertSame('Hana Baru', $user->employee->nama_lengkap);
         $this->assertSame('HR-001', $user->employee->nik);
         $this->assertSame('Hana Baru', $user->nama_tampil);
@@ -143,9 +143,9 @@ class UserManagementTest extends TestCase
     public function test_create_validation_rejects_bad_input_and_stores_nothing(): void
     {
         $admin = $this->admin();
-        $existing = $this->makeEmployee('karyawan', ['nik' => 'DUP-1']);
+        $existing = $this->makeEmployee('helper', ['nik' => 'DUP-1']);
         $before = User::count();
-        $ok = ['role' => 'karyawan', 'email' => 'baru@example.com', 'password' => 'rahasia123', 'nama_lengkap' => 'Baru', 'nik' => 'N-1'];
+        $ok = ['role' => 'helper', 'email' => 'baru@example.com', 'password' => 'rahasia123', 'nama_lengkap' => 'Baru', 'nik' => 'N-1'];
 
         $bad = [
             ['role' => 'dewa'],
@@ -154,7 +154,7 @@ class UserManagementTest extends TestCase
             ['password' => 'pendek1'],
             ['password' => 'hurufsajaaa'],
             ['username' => 'ada spasi!'],
-            ['username' => '', 'role' => 'super_admin'],     // username wajib untuk Super Admin (kunci pertama = bidang yang error)
+            ['username' => '', 'role' => 'superadmin'],     // username wajib untuk Super Admin (kunci pertama = bidang yang error)
             ['nik' => 'DUP-1'],
             ['nama_lengkap' => ''],
         ];
@@ -169,20 +169,20 @@ class UserManagementTest extends TestCase
     public function test_update_changes_role_email_and_username_with_uniqueness_checks(): void
     {
         $admin = $this->admin();
-        $target = $this->makeEmployee('karyawan')->user;
-        $other = $this->makeEmployee('karyawan')->user;
+        $target = $this->makeEmployee('helper')->user;
+        $other = $this->makeEmployee('helper')->user;
 
-        $this->actingAs($admin)->put(route('users.update', $target), ['role' => 'supervisor', 'email' => 'baru@example.com', 'username' => 'baru'])
+        $this->actingAs($admin)->put(route('users.update', $target), ['role' => 'admin', 'email' => 'baru@example.com', 'username' => 'baru'])
             ->assertRedirect(route('users.index'))->assertSessionHas('status');
 
         $target->refresh();
-        $this->assertSame('supervisor', $target->role);
+        $this->assertSame('admin', $target->role);
         $this->assertSame('baru@example.com', $target->email);
         $this->assertSame('baru', $target->username);
 
-        $this->actingAs($admin)->put(route('users.update', $target), ['role' => 'supervisor', 'email' => $other->email])->assertSessionHasErrors('email');
+        $this->actingAs($admin)->put(route('users.update', $target), ['role' => 'admin', 'email' => $other->email])->assertSessionHasErrors('email');
         // email sendiri boleh dipakai ulang
-        $this->actingAs($admin)->put(route('users.update', $target), ['role' => 'supervisor', 'email' => 'baru@example.com'])->assertSessionHasNoErrors();
+        $this->actingAs($admin)->put(route('users.update', $target), ['role' => 'admin', 'email' => 'baru@example.com'])->assertSessionHasNoErrors();
     }
 
     public function test_own_role_cannot_be_changed_but_another_admin_can_be_demoted(): void
@@ -190,13 +190,13 @@ class UserManagementTest extends TestCase
         $admin = $this->admin();
         $second = $this->admin();
 
-        $this->actingAs($admin)->put(route('users.update', $admin), ['role' => 'hrd', 'email' => $admin->email, 'username' => $admin->username])
+        $this->actingAs($admin)->put(route('users.update', $admin), ['role' => 'admin', 'email' => $admin->email, 'username' => $admin->username])
             ->assertSessionHas('error');
-        $this->assertSame('super_admin', $admin->fresh()->role);
+        $this->assertSame('superadmin', $admin->fresh()->role);
 
-        $this->actingAs($admin)->put(route('users.update', $second), ['role' => 'hrd', 'email' => $second->email, 'username' => $second->username])
+        $this->actingAs($admin)->put(route('users.update', $second), ['role' => 'admin', 'email' => $second->email, 'username' => $second->username])
             ->assertSessionHasNoErrors();
-        $this->assertSame('hrd', $second->fresh()->role);
+        $this->assertSame('admin', $second->fresh()->role);
     }
 
     // Penjaga "Super Admin terakhir" diuji langsung pada layanan (lewat web pelaku selalu Super Admin aktif lain)
@@ -213,14 +213,14 @@ class UserManagementTest extends TestCase
         }
 
         try {
-            $service->update($this->admin(['status' => 'nonaktif']), $only, ['role' => 'hrd', 'email' => $only->email, 'username' => $only->username]);
+            $service->update($this->admin(['status' => 'nonaktif']), $only, ['role' => 'admin', 'email' => $only->email, 'username' => $only->username]);
             $this->fail('seharusnya ditolak');
         } catch (AccountException $e) {
             $this->assertStringContainsString('satu-satunya Super Admin', $e->getMessage());
         }
 
         $this->assertSame('aktif', $only->fresh()->status);
-        $this->assertSame('super_admin', $only->fresh()->role);
+        $this->assertSame('superadmin', $only->fresh()->role);
 
         // dengan Super Admin aktif lain, boleh
         $this->admin();
@@ -231,7 +231,7 @@ class UserManagementTest extends TestCase
     public function test_reset_password_changes_credentials_and_revokes_remember_token(): void
     {
         $admin = $this->admin();
-        $target = $this->makeEmployee('karyawan', [], ['password' => 'lamaaja123'])->user;
+        $target = $this->makeEmployee('helper', [], ['password' => 'lamaaja123'])->user;
         $token = $target->remember_token;
 
         $this->actingAs($admin)->put(route('users.password', $target), ['password' => 'baruaja456', 'password_confirmation' => 'baruaja456'])
@@ -248,15 +248,15 @@ class UserManagementTest extends TestCase
         }
 
         // hanya Super Admin
-        $this->actingAs($this->makeEmployee('hrd')->user)->put(route('users.password', $target), ['password' => 'xxxxxxx123', 'password_confirmation' => 'xxxxxxx123'])->assertForbidden();
+        $this->actingAs($this->makeEmployee('admin')->user)->put(route('users.password', $target), ['password' => 'xxxxxxx123', 'password_confirmation' => 'xxxxxxx123'])->assertForbidden();
     }
 
     public function test_reset_password_deletes_stored_sessions_of_that_user_only(): void
     {
         config(['session.driver' => 'database']);
         $admin = $this->admin();
-        $target = $this->makeEmployee('karyawan')->user;
-        $other = $this->makeEmployee('karyawan')->user;
+        $target = $this->makeEmployee('helper')->user;
+        $other = $this->makeEmployee('helper')->user;
 
         foreach ([[$target->id_pengguna, 's-target-1'], [$target->id_pengguna, 's-target-2'], [$other->id_pengguna, 's-other']] as [$uid, $id]) {
             DB::table('sessions')->insert(['id' => $id, 'user_id' => $uid, 'ip_address' => '127.0.0.1', 'user_agent' => 't', 'payload' => '', 'last_activity' => time()]);
@@ -271,7 +271,7 @@ class UserManagementTest extends TestCase
     public function test_deactivating_blocks_login_and_cuts_the_active_session(): void
     {
         $admin = $this->admin();
-        $target = $this->makeEmployee('karyawan', [], ['password' => 'rahasia123'])->user;
+        $target = $this->makeEmployee('helper', [], ['password' => 'rahasia123'])->user;
 
         // Pengguna sedang login lalu dinonaktifkan: permintaan berikutnya diputus
         $this->actingAs($target)->get(route('dashboard'))->assertOk();
@@ -292,11 +292,11 @@ class UserManagementTest extends TestCase
     public function test_status_change_rules(): void
     {
         $admin = $this->admin();
-        $target = $this->makeEmployee('karyawan')->user;
+        $target = $this->makeEmployee('helper')->user;
 
         $this->actingAs($admin)->patch(route('users.status', $admin), ['status' => 'nonaktif'])->assertForbidden();          // akun sendiri
         $this->actingAs($admin)->patch(route('users.status', $target), ['status' => 'diblokir'])->assertSessionHasErrors('status');
-        $this->actingAs($this->makeEmployee('hrd')->user)->patch(route('users.status', $target), ['status' => 'nonaktif'])->assertForbidden();
+        $this->actingAs($this->makeEmployee('admin')->user)->patch(route('users.status', $target), ['status' => 'nonaktif'])->assertForbidden();
 
         $this->assertSame('aktif', $admin->fresh()->status);
         $this->assertSame('aktif', $target->fresh()->status);
@@ -343,7 +343,7 @@ class UserManagementTest extends TestCase
     public function test_last_active_is_tracked_at_most_every_five_minutes_without_touching_updated_at(): void
     {
         Carbon::setTestNow('2026-06-22 09:15:00');
-        $user = $this->makeEmployee('karyawan')->user;
+        $user = $this->makeEmployee('helper')->user;
         $updatedAt = $user->fresh()->updated_at;
 
         $this->actingAs($user)->get(route('dashboard'));
@@ -364,7 +364,7 @@ class UserManagementTest extends TestCase
         $this->assertSame('Kemarin, 09.21', $user->fresh()->terakhir_aktif_label);
         Carbon::setTestNow('2026-07-30 08:00:00');
         $this->assertSame('22 Jun 2026, 09.21', $user->fresh()->terakhir_aktif_label);
-        $this->assertSame('Belum pernah', $this->makeEmployee('karyawan')->user->fresh()->terakhir_aktif_label);
+        $this->assertSame('Belum pernah', $this->makeEmployee('helper')->user->fresh()->terakhir_aktif_label);
 
         Carbon::setTestNow();
     }
@@ -372,7 +372,7 @@ class UserManagementTest extends TestCase
     public function test_edit_page_shows_info_and_employee_link(): void
     {
         $admin = $this->admin();
-        $employee = $this->makeEmployee('karyawan', ['nama_lengkap' => 'Budi Santoso']);
+        $employee = $this->makeEmployee('helper', ['nama_lengkap' => 'Budi Santoso']);
 
         $this->actingAs($admin)->get(route('users.edit', $employee->user))->assertOk()
             ->assertSee('Budi Santoso')->assertSee(route('employees.show', $employee), false)->assertSee('Reset kata sandi')

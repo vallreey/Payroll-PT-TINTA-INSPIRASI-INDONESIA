@@ -22,8 +22,8 @@ class LocationTrackingTest extends TestCase
 
     public function test_tracking_page_uses_the_shared_layout_and_is_scoped_to_the_signed_in_employee(): void
     {
-        $employee = $this->makeEmployee('karyawan', ['nama_lengkap' => 'Dina Karyawan']);
-        $another = $this->makeEmployee('karyawan', ['nama_lengkap' => 'Rudi Karyawan']);
+        $employee = $this->makeEmployee('helper', ['nama_lengkap' => 'Dina Karyawan']);
+        $another = $this->makeEmployee('helper', ['nama_lengkap' => 'Rudi Karyawan']);
 
         $this->actingAs($employee->user)
             ->get(route('tracking.index'))
@@ -41,9 +41,9 @@ class LocationTrackingTest extends TestCase
 
     public function test_tracking_page_preselects_only_a_requested_visible_employee(): void
     {
-        $supervisor = $this->makeEmployee('supervisor');
-        $subordinate = $this->makeEmployee('karyawan', ['id_atasan' => $supervisor->id_karyawan]);
-        $stranger = $this->makeEmployee('karyawan');
+        $supervisor = $this->makeEmployee('admin');
+        $subordinate = $this->makeEmployee('helper', ['id_atasan' => $supervisor->id_karyawan]);
+        $stranger = $this->makeEmployee('helper');
 
         $this->actingAs($supervisor->user)
             ->get(route('tracking.index', ['employee' => $subordinate->id_karyawan]))
@@ -58,8 +58,8 @@ class LocationTrackingTest extends TestCase
 
     public function test_employee_detail_links_to_their_tracking_location(): void
     {
-        $hrd = $this->makeEmployee('hrd');
-        $employee = $this->makeEmployee('karyawan');
+        $hrd = $this->makeEmployee('admin');
+        $employee = $this->makeEmployee('helper');
 
         $this->actingAs($hrd->user)
             ->get(route('employees.show', $employee))
@@ -70,8 +70,8 @@ class LocationTrackingTest extends TestCase
 
     public function test_employee_can_share_their_own_location_and_admin_can_read_visible_locations(): void
     {
-        $hrd = $this->makeEmployee('hrd');
-        $employee = $this->makeEmployee('karyawan', ['nama_lengkap' => 'Nia Lapangan']);
+        $hrd = $this->makeEmployee('admin');
+        $employee = $this->makeEmployee('helper', ['nama_lengkap' => 'Nia Lapangan']);
 
         $response = $this->actingAs($employee->user)
             ->postJson(route('tracking.position'), [
@@ -100,7 +100,7 @@ class LocationTrackingTest extends TestCase
         Storage::fake('public');
         Storage::disk('public')->put('profile/previous-photo.jpg', 'previous photo');
 
-        $employee = $this->makeEmployee('karyawan');
+        $employee = $this->makeEmployee('helper');
         $employee->user->update(['foto_profil' => 'profile/previous-photo.jpg']);
         $this->actingAs($employee->user)
             ->put(route('profile.update'), [
@@ -131,8 +131,8 @@ class LocationTrackingTest extends TestCase
 
     public function test_entering_an_assigned_location_geofence_notifies_its_assigner_once(): void
     {
-        $manager = $this->makeEmployee('hrd');
-        $employee = $this->makeEmployee('karyawan', ['nama_lengkap' => 'Nia Lapangan']);
+        $manager = $this->makeEmployee('admin');
+        $employee = $this->makeEmployee('helper', ['nama_lengkap' => 'Nia Lapangan']);
         $assignment = LocationAssignment::create([
             'id_karyawan' => $employee->id_karyawan,
             'nama_lokasi' => 'Gudang Utama',
@@ -163,7 +163,7 @@ class LocationTrackingTest extends TestCase
 
     public function test_employees_cannot_write_other_employees_locations_or_manage_destinations(): void
     {
-        $employee = $this->makeEmployee('karyawan');
+        $employee = $this->makeEmployee('helper');
 
         $this->actingAs($employee->user)
             ->postJson(route('tracking.position'), ['latitude' => 91, 'longitude' => 109])
@@ -185,8 +185,8 @@ class LocationTrackingTest extends TestCase
 
     public function test_manager_can_save_a_custom_place_and_assign_a_destination(): void
     {
-        $hrd = $this->makeEmployee('hrd');
-        $employee = $this->makeEmployee('karyawan', ['nama_lengkap' => 'Budi Lapangan']);
+        $hrd = $this->makeEmployee('admin');
+        $employee = $this->makeEmployee('helper', ['nama_lengkap' => 'Budi Lapangan']);
 
         $this->actingAs($hrd->user)
             ->get(route('tracking.index'))
@@ -249,8 +249,8 @@ class LocationTrackingTest extends TestCase
 
     public function test_manager_can_delete_a_saved_place_but_employees_cannot(): void
     {
-        $manager = $this->makeEmployee('hrd');
-        $employee = $this->makeEmployee('karyawan');
+        $manager = $this->makeEmployee('admin');
+        $employee = $this->makeEmployee('helper');
         $place = LocationPlace::create([
             'nama_lokasi' => 'Gudang Lama',
             'latitude' => -7.425,
@@ -272,8 +272,8 @@ class LocationTrackingTest extends TestCase
 
     public function test_employee_cannot_read_the_location_history_of_another_employee(): void
     {
-        $employee = $this->makeEmployee('karyawan');
-        $other = $this->makeEmployee('karyawan');
+        $employee = $this->makeEmployee('helper');
+        $other = $this->makeEmployee('helper');
 
         $this->actingAs($employee->user)
             ->getJson(route('tracking.history', $other))
@@ -282,8 +282,8 @@ class LocationTrackingTest extends TestCase
 
     public function test_manager_can_read_location_history_for_one_selected_date_in_chronological_order(): void
     {
-        $hrd = $this->makeEmployee('hrd');
-        $employee = $this->makeEmployee('karyawan');
+        $hrd = $this->makeEmployee('admin');
+        $employee = $this->makeEmployee('helper');
 
         foreach ([
             ['2026-11-05', '09:15:00', -7.4245, 109.2305],
@@ -322,8 +322,8 @@ class LocationTrackingTest extends TestCase
 
     public function test_manager_can_manage_multiple_destinations_and_history_reports_geofence_visits(): void
     {
-        $hrd = $this->makeEmployee('hrd');
-        $employee = $this->makeEmployee('karyawan');
+        $hrd = $this->makeEmployee('admin');
+        $employee = $this->makeEmployee('helper');
 
         $first = $this->actingAs($hrd->user)
             ->postJson(route('tracking.assignment'), [
@@ -384,7 +384,7 @@ class LocationTrackingTest extends TestCase
 
     public function test_tracking_storage_and_routes_have_no_simulation_support(): void
     {
-        $manager = $this->makeEmployee('hrd');
+        $manager = $this->makeEmployee('admin');
 
         $this->assertFalse(Schema::hasColumn('tbl_tracking_lokasi', 'is_simulated'));
 
@@ -397,7 +397,7 @@ class LocationTrackingTest extends TestCase
 
     public function test_open_source_geocoding_and_routing_apis_are_used(): void
     {
-        $hrd = $this->makeEmployee('hrd');
+        $hrd = $this->makeEmployee('admin');
         config([
             'services.location.geocoding_url' => 'https://geo.example.test',
             'services.location.routing_url' => 'https://routing.example.test',

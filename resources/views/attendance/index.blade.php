@@ -431,7 +431,7 @@
                                 <span class="inline-flex whitespace-nowrap rounded-md border px-3 py-1 text-xs font-medium {{ $badge[1] }}">{{ $badge[0] }}</span>
                             </td>
                             <td data-label="Aksi" class="px-4 py-3 text-center">
-                                @if ($canApprove[$a->id_absensi] ?? false)
+                                @if ($canEditAttendance || ($canApprove[$a->id_absensi] ?? false))
                                     <div x-data="{ open: false, top: 0, left: 0 }" @keydown.escape="open = false" @scroll.window="open = false" @resize.window="open = false" class="inline-block">
                                         <button type="button" aria-haspopup="true" :aria-expanded="open.toString()"
                                                 @click="const r = $el.getBoundingClientRect(); top = r.bottom + 4; left = Math.max(8, r.right - 176); open = !open"
@@ -441,21 +441,29 @@
                                         <div x-cloak x-show="open" @click.outside="open = false" x-transition
                                              :style="'top:' + top + 'px; left:' + left + 'px'"
                                              class="fixed z-50 w-44 rounded-xl bg-white p-1 text-left shadow-lg ring-1 ring-gray-100">
-                                            <form method="POST" action="{{ route('attendance.approve', $a) }}">
-                                                @csrf @method('PATCH')
-                                                <button type="submit" class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-xs text-green-700 hover:bg-green-50">
-                                                    <x-icon name="check" size="size-4" /> Setujui
-                                                </button>
-                                            </form>
-                                            <form method="POST" action="{{ route('attendance.reject', $a) }}" onsubmit="return confirm('Tolak absensi {{ e($nama) }}? Karyawan akan diberi tahu.')">
-                                                @csrf @method('PATCH')
-                                                <button type="submit" class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-xs text-red-700 hover:bg-red-50">
-                                                    <x-icon name="x" size="size-4" /> Tolak
-                                                </button>
-                                            </form>
+                                            @if ($canEditAttendance)
+                                                <a href="{{ route('attendance.edit', $a) }}" class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-xs text-blue-700 hover:bg-blue-50">
+                                                    <x-icon name="pencil" size="size-4" /> Edit Absensi
+                                                </a>
+                                            @endif
+                                            @if ($canApprove[$a->id_absensi] ?? false)
+                                                <form method="POST" action="{{ route('attendance.approve', $a) }}">
+                                                    @csrf @method('PATCH')
+                                                    <button type="submit" class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-xs text-green-700 hover:bg-green-50">
+                                                        <x-icon name="check" size="size-4" /> Setujui
+                                                    </button>
+                                                </form>
+                                                <form method="POST" action="{{ route('attendance.reject', $a) }}" onsubmit="return confirm('Tolak absensi {{ e($nama) }}? Karyawan akan diberi tahu.')">
+                                                    @csrf @method('PATCH')
+                                                    <button type="submit" class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-xs text-red-700 hover:bg-red-50">
+                                                        <x-icon name="x" size="size-4" /> Tolak
+                                                    </button>
+                                                </form>
+                                            @endif
                                         </div>
                                     </div>
-                                @else
+                                @endif
+                                @if (! ($canApprove[$a->id_absensi] ?? false))
                                     @php
                                         $state = [
                                             'pending' => ['Menunggu', 'text-amber-600'],
@@ -463,7 +471,7 @@
                                             'rejected' => ['Ditolak', 'text-red-600'],
                                         ][$a->status_persetujuan];
                                     @endphp
-                                    <span class="text-xs font-medium {{ $state[1] }}">{{ $state[0] }}</span>
+                                    <span class="mt-2 block text-xs font-medium {{ $state[1] }}">{{ $state[0] }}</span>
                                     @if ($a->keterangan)
                                         <span class="mt-1 block max-w-36 text-[10px] leading-snug text-[#64748B]">{{ $a->keterangan }}</span>
                                     @endif

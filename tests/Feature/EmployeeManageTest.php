@@ -37,7 +37,7 @@ class EmployeeManageTest extends TestCase
 
     public function test_hrd_creates_employee_with_a_ready_to_use_account(): void
     {
-        $hrd = $this->makeEmployee('hrd');
+        $hrd = $this->makeEmployee('admin');
         $dept = $this->departmentNamed('Creative');
 
         $this->actingAs($hrd->user)->post(route('employees.store'), $this->payload(['id_departemen' => $dept->id_departemen]))
@@ -49,7 +49,7 @@ class EmployeeManageTest extends TestCase
         $this->assertSame('Dewi Baru', $employee->nama_lengkap);
         $this->assertSame('percobaan', $employee->status_kepegawaian);
         $this->assertSame($dept->id_departemen, $employee->id_departemen);
-        $this->assertSame('karyawan', $user->role);
+        $this->assertSame('helper', $user->role);
         $this->assertSame('aktif', $user->status);
         $this->assertSame('approved', $user->status_persetujuan);
         $this->assertSame($hrd->id_pengguna, $user->approved_by);
@@ -63,17 +63,17 @@ class EmployeeManageTest extends TestCase
 
     public function test_new_employee_form_uses_the_selected_role_quota_when_balance_is_blank(): void
     {
-        $admin = $this->makeEmployee('super_admin');
+        $admin = $this->makeEmployee('superadmin');
         LeaveSetting::current()->update([
             'kuota_tahunan_default' => 18,
-            'kuota_berdasarkan_role' => ['supervisor' => 16],
+            'kuota_berdasarkan_role' => ['admin' => 16],
         ]);
 
         $this->actingAs($admin->user)->get(route('employees.create'))->assertOk();
         $this->actingAs($admin->user)->post(route('employees.store'), $this->payload([
             'nik' => 'ROLE-QUOTA-1',
             'email' => 'role-quota@example.com',
-            'role' => 'supervisor',
+            'role' => 'admin',
             'sisa_cuti' => null,
         ]))->assertRedirect();
 
@@ -82,25 +82,25 @@ class EmployeeManageTest extends TestCase
 
     public function test_role_can_only_be_chosen_by_super_admin(): void
     {
-        $hrd = $this->makeEmployee('hrd');
-        $this->actingAs($hrd->user)->post(route('employees.store'), $this->payload(['role' => 'super_admin']));
-        $this->assertSame('karyawan', User::where('email', 'dewi@example.com')->value('role'), 'HRD tidak boleh menentukan peran');
+        $hrd = $this->makeEmployee('admin');
+        $this->actingAs($hrd->user)->post(route('employees.store'), $this->payload(['role' => 'superadmin']));
+        $this->assertSame('helper', User::where('email', 'dewi@example.com')->value('role'), 'HRD tidak boleh menentukan peran');
 
-        $admin = $this->makeEmployee('super_admin');
-        $this->actingAs($admin->user)->post(route('employees.store'), $this->payload(['nik' => 'E-2', 'email' => 'sv@example.com', 'role' => 'supervisor']));
-        $this->assertSame('supervisor', User::where('email', 'sv@example.com')->value('role'));
+        $admin = $this->makeEmployee('superadmin');
+        $this->actingAs($admin->user)->post(route('employees.store'), $this->payload(['nik' => 'E-2', 'email' => 'sv@example.com', 'role' => 'admin']));
+        $this->assertSame('admin', User::where('email', 'sv@example.com')->value('role'));
 
         // super_admin baru tidak boleh dibuat dari form ini
-        $this->actingAs($admin->user)->post(route('employees.store'), $this->payload(['nik' => 'E-3', 'email' => 'x@example.com', 'role' => 'super_admin']))
+        $this->actingAs($admin->user)->post(route('employees.store'), $this->payload(['nik' => 'E-3', 'email' => 'x@example.com', 'role' => 'superadmin']))
             ->assertSessionHasErrors('role');
         $this->assertNull(User::where('email', 'x@example.com')->first());
     }
 
     public function test_only_hrd_and_super_admin_can_create_or_edit(): void
     {
-        $target = $this->makeEmployee('karyawan');
+        $target = $this->makeEmployee('helper');
 
-        foreach (['direktur', 'supervisor', 'karyawan'] as $role) {
+        foreach (['audit', 'admin', 'helper'] as $role) {
             $user = $this->makeEmployee($role)->user;
             $this->actingAs($user)->get(route('employees.create'))->assertForbidden();
             $this->actingAs($user)->post(route('employees.store'), $this->payload())->assertForbidden();
@@ -113,8 +113,8 @@ class EmployeeManageTest extends TestCase
 
     public function test_validation_rejects_bad_input_and_stores_nothing(): void
     {
-        $hrd = $this->makeEmployee('hrd');
-        $existing = $this->makeEmployee('karyawan', ['nik' => 'DUP-1']);
+        $hrd = $this->makeEmployee('admin');
+        $existing = $this->makeEmployee('helper', ['nik' => 'DUP-1']);
         $before = User::count();
 
         $bad = [
@@ -146,9 +146,9 @@ class EmployeeManageTest extends TestCase
 
     public function test_ktp_is_stored_privately_and_only_shown_to_sensitive_roles(): void
     {
-        $hrd = $this->makeEmployee('hrd');
-        $boss = $this->makeEmployee('supervisor');
-        $ceo = $this->makeEmployee('direktur');
+        $hrd = $this->makeEmployee('admin');
+        $boss = $this->makeEmployee('admin');
+        $ceo = $this->makeEmployee('audit');
 
         $this->actingAs($hrd->user)->post(route('employees.store'), $this->payload([
             'id_atasan' => $ceo->id_karyawan,
@@ -166,28 +166,28 @@ class EmployeeManageTest extends TestCase
         $this->actingAs($employee->user)->get($url)->assertForbidden();
 
         // Karyawan tanpa KTP -> 404
-        $other = $this->makeEmployee('karyawan');
+        $other = $this->makeEmployee('helper');
         $this->actingAs($hrd->user)->get(route('employees.ktp', $other))->assertNotFound();
     }
 
     public function test_update_changes_data_replaces_ktp_and_never_touches_account_or_role(): void
     {
-        $hrd = $this->makeEmployee('hrd');
-        $employee = $this->makeEmployee('karyawan', ['nik' => 'OLD-1', 'nama_lengkap' => 'Nama Lama']);
+        $hrd = $this->makeEmployee('admin');
+        $employee = $this->makeEmployee('helper', ['nik' => 'OLD-1', 'nama_lengkap' => 'Nama Lama']);
         $hash = $employee->user->getRawOriginal('password');
 
         $this->actingAs($hrd->user)->put(route('employees.update', $employee), [
             'nama_lengkap' => 'Nama Baru', 'nik' => 'NEW-1', 'status_kepegawaian' => 'tetap', 'gaji_pokok' => '6000000',
             'jabatan' => 'Manajer', 'dokumen_ktp' => UploadedFile::fake()->create('ktp1.pdf', 50, 'application/pdf'),
             // upaya menyusup: ganti peran/kata sandi/email lewat form ubah harus diabaikan
-            'role' => 'super_admin', 'password' => 'dihack12345', 'email' => 'hack@example.com',
+            'role' => 'superadmin', 'password' => 'dihack12345', 'email' => 'hack@example.com',
         ])->assertRedirect(route('employees.show', $employee))->assertSessionHasNoErrors();
 
         $employee->refresh();
         $this->assertSame('Nama Baru', $employee->nama_lengkap);
         $this->assertSame('NEW-1', $employee->nik);
         $this->assertEquals(6000000, (float) $employee->gaji_pokok);
-        $this->assertSame('karyawan', $employee->user->role);
+        $this->assertSame('helper', $employee->user->role);
         $this->assertSame($hash, $employee->user->getRawOriginal('password'));
         $this->assertNotSame('hack@example.com', $employee->user->email);
 
@@ -209,14 +209,14 @@ class EmployeeManageTest extends TestCase
         $this->assertSame('Nama Akhir', $employee->fresh()->nama_lengkap);
 
         // NIK sendiri boleh dipakai ulang, NIK orang lain tidak
-        $other = $this->makeEmployee('karyawan', ['nik' => 'OTHER-1']);
+        $other = $this->makeEmployee('helper', ['nik' => 'OTHER-1']);
         $this->actingAs($hrd->user)->put(route('employees.update', $employee), ['nama_lengkap' => 'X', 'nik' => 'OTHER-1', 'status_kepegawaian' => 'tetap'])->assertSessionHasErrors('nik');
     }
 
     public function test_super_admin_can_change_an_existing_employee_account_role(): void
     {
-        $admin = $this->makeEmployee('super_admin');
-        $employee = $this->makeEmployee('karyawan');
+        $admin = $this->makeEmployee('superadmin');
+        $employee = $this->makeEmployee('helper');
         $baseData = [
             'nama_lengkap' => $employee->nama_lengkap,
             'nik' => $employee->nik,
@@ -228,11 +228,11 @@ class EmployeeManageTest extends TestCase
             ->assertSee('Peran akun')
             ->assertSee('name="role"', false);
 
-        $this->actingAs($admin->user)->put(route('employees.update', $employee), $baseData + ['role' => 'supervisor'])
+        $this->actingAs($admin->user)->put(route('employees.update', $employee), $baseData + ['role' => 'admin'])
             ->assertRedirect(route('employees.show', $employee))
             ->assertSessionHasNoErrors();
 
-        $this->assertSame('supervisor', $employee->user->fresh()->assignedRoleSlug());
+        $this->assertSame('admin', $employee->user->fresh()->assignedRoleSlug());
 
         $customRole = UserRole::query()->create([
             'nama_role' => 'Koordinator',
@@ -249,10 +249,10 @@ class EmployeeManageTest extends TestCase
 
     public function test_supervisor_chain_cannot_loop_or_point_to_self(): void
     {
-        $hrd = $this->makeEmployee('hrd');
-        $a = $this->makeEmployee('supervisor');
-        $b = $this->makeEmployee('supervisor', ['id_atasan' => $a->id_karyawan]);
-        $c = $this->makeEmployee('karyawan', ['id_atasan' => $b->id_karyawan]);
+        $hrd = $this->makeEmployee('admin');
+        $a = $this->makeEmployee('admin');
+        $b = $this->makeEmployee('admin', ['id_atasan' => $a->id_karyawan]);
+        $c = $this->makeEmployee('helper', ['id_atasan' => $b->id_karyawan]);
 
         $form = fn (Employee $e, ?int $boss) => ['nama_lengkap' => $e->nama_lengkap, 'nik' => $e->nik, 'status_kepegawaian' => 'tetap', 'id_atasan' => $boss];
 
@@ -265,11 +265,11 @@ class EmployeeManageTest extends TestCase
 
     public function test_detail_page_hides_sensitive_data_from_supervisors(): void
     {
-        $boss = $this->makeEmployee('supervisor');
-        $ceo = $this->makeEmployee('direktur');
-        $hrd = $this->makeEmployee('hrd', ['id_atasan' => $ceo->id_karyawan, 'gaji_pokok' => 8765432, 'nama_bank' => 'Bank HRD']);
-        $mine = $this->makeEmployee('karyawan', ['nama_lengkap' => 'Anak Buah', 'id_atasan' => $boss->id_karyawan, 'gaji_pokok' => 8765432, 'nama_bank' => 'Bank Rahasia']);
-        $stranger = $this->makeEmployee('karyawan');
+        $boss = $this->makeEmployee('admin');
+        $ceo = $this->makeEmployee('audit');
+        $hrd = $this->makeEmployee('admin', ['id_atasan' => $ceo->id_karyawan, 'gaji_pokok' => 8765432, 'nama_bank' => 'Bank HRD']);
+        $mine = $this->makeEmployee('helper', ['nama_lengkap' => 'Anak Buah', 'id_atasan' => $boss->id_karyawan, 'gaji_pokok' => 8765432, 'nama_bank' => 'Bank Rahasia']);
+        $stranger = $this->makeEmployee('helper');
 
         $this->actingAs($hrd->user)->get(route('employees.show', $mine))->assertOk()->assertSee('Rp 8.765.432')->assertSee('Bank Rahasia');
         $this->actingAs($ceo->user)->get(route('employees.show', $hrd))->assertOk()
@@ -280,13 +280,13 @@ class EmployeeManageTest extends TestCase
             ->assertDontSee('8.765.432')->assertDontSee('Bank Rahasia')->assertDontSee(route('employees.edit', $mine), false);
 
         $this->actingAs($boss->user)->get(route('employees.show', $stranger))->assertForbidden();
-        $this->actingAs($this->makeEmployee('karyawan')->user)->get(route('employees.show', $mine))->assertForbidden();
+        $this->actingAs($this->makeEmployee('helper')->user)->get(route('employees.show', $mine))->assertForbidden();
     }
 
     public function test_deactivating_blocks_login_and_reactivating_restores_it(): void
     {
-        $hrd = $this->makeEmployee('hrd');
-        $employee = $this->makeEmployee('karyawan', [], ['password' => 'rahasia123']);
+        $hrd = $this->makeEmployee('admin');
+        $employee = $this->makeEmployee('helper', [], ['password' => 'rahasia123']);
 
         $this->actingAs($hrd->user)->patch(route('employees.status', $employee), ['status' => 'nonaktif'])->assertSessionHas('status');
         $this->assertSame('nonaktif', $employee->fresh()->status);
@@ -306,9 +306,9 @@ class EmployeeManageTest extends TestCase
 
     public function test_status_change_rules(): void
     {
-        $hrd = $this->makeEmployee('hrd');
-        $boss = $this->makeEmployee('supervisor');
-        $employee = $this->makeEmployee('karyawan');
+        $hrd = $this->makeEmployee('admin');
+        $boss = $this->makeEmployee('admin');
+        $employee = $this->makeEmployee('helper');
 
         $this->actingAs($hrd->user)->patch(route('employees.status', $hrd), ['status' => 'nonaktif'])->assertForbidden();         // akun sendiri
         $this->actingAs($boss->user)->patch(route('employees.status', $employee), ['status' => 'nonaktif'])->assertForbidden();   // bukan pengelola
@@ -320,9 +320,9 @@ class EmployeeManageTest extends TestCase
 
     public function test_edit_form_is_prefilled_and_excludes_the_person_from_the_boss_list(): void
     {
-        $hrd = $this->makeEmployee('hrd');
-        $boss = $this->makeEmployee('supervisor', ['nama_lengkap' => 'Sinta Boss', 'nik' => 'BOSS-1', 'jabatan' => 'Kepala Tim']);
-        $this->makeEmployee('supervisor', ['nama_lengkap' => 'Rina Lain']);
+        $hrd = $this->makeEmployee('admin');
+        $boss = $this->makeEmployee('admin', ['nama_lengkap' => 'Sinta Boss', 'nik' => 'BOSS-1', 'jabatan' => 'Kepala Tim']);
+        $this->makeEmployee('admin', ['nama_lengkap' => 'Rina Lain']);
 
         $page = $this->actingAs($hrd->user)->get(route('employees.edit', $boss))->assertOk();
         $page->assertSee('value="BOSS-1"', false)->assertSee('value="Kepala Tim"', false);

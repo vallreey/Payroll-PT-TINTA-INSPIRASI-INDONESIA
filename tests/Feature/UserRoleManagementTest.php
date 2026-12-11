@@ -15,8 +15,8 @@ class UserRoleManagementTest extends TestCase
 
     public function test_only_super_admin_can_manage_custom_roles(): void
     {
-        $admin = User::factory()->approved()->create(['role' => 'super_admin']);
-        $employee = $this->makeEmployee('hrd');
+        $admin = User::factory()->approved()->create(['role' => 'superadmin']);
+        $employee = $this->makeEmployee('admin');
 
         $this->actingAs($admin)->get(route('users.roles.index'))->assertOk();
         $this->actingAs($employee->user)->get(route('users.roles.index'))->assertForbidden();
@@ -24,7 +24,7 @@ class UserRoleManagementTest extends TestCase
 
     public function test_super_admin_can_create_role_with_permissions_and_scope(): void
     {
-        $admin = User::factory()->approved()->create(['role' => 'super_admin']);
+        $admin = User::factory()->approved()->create(['role' => 'superadmin']);
         $this->actingAs($admin)->get(route('users.roles.create'))->assertOk()->assertSee('Izin akses');
 
         $this->actingAs($admin)->post(route('users.roles.store'), [
@@ -49,9 +49,9 @@ class UserRoleManagementTest extends TestCase
 
     public function test_builtin_roles_are_listed_and_their_permissions_can_be_changed(): void
     {
-        $admin = User::factory()->approved()->create(['role' => 'super_admin']);
-        $hrd = $this->makeEmployee('hrd');
-        $role = UserRole::query()->where('slug', 'hrd')->firstOrFail();
+        $admin = User::factory()->approved()->create(['role' => 'superadmin']);
+        $hrd = $this->makeEmployee('admin');
+        $role = UserRole::query()->where('slug', 'admin')->firstOrFail();
         UserRole::query()->create([
             'nama_role' => 'Audit Internal',
             'slug' => 'audit_internal',
@@ -91,13 +91,13 @@ class UserRoleManagementTest extends TestCase
         $this->actingAs($admin)->delete(route('users.roles.destroy', $role))
             ->assertRedirect()
             ->assertSessionHas('error');
-        $this->assertDatabaseHas('user_roles', ['slug' => 'hrd', 'is_builtin' => true]);
+        $this->assertDatabaseHas('user_roles', ['slug' => 'admin', 'is_builtin' => true]);
     }
 
     public function test_super_admin_role_permissions_are_editable_without_losing_role_management_access(): void
     {
-        $admin = User::factory()->approved()->create(['role' => 'super_admin']);
-        $role = UserRole::query()->where('slug', 'super_admin')->firstOrFail();
+        $admin = User::factory()->approved()->create(['role' => 'superadmin']);
+        $role = UserRole::query()->where('slug', 'superadmin')->firstOrFail();
 
         $this->actingAs($admin)->put(route('users.roles.update', $role), [
             'nama_role' => 'Super Admin',
@@ -114,10 +114,10 @@ class UserRoleManagementTest extends TestCase
 
     public function test_builtin_employee_manager_permissions_follow_the_role_configuration(): void
     {
-        $admin = User::factory()->approved()->create(['role' => 'super_admin']);
-        $manager = $this->makeEmployee('karyawan');
-        $this->makeEmployee('karyawan', ['id_atasan' => $manager->id_karyawan]);
-        $role = UserRole::query()->where('slug', 'karyawan')->firstOrFail();
+        $admin = User::factory()->approved()->create(['role' => 'superadmin']);
+        $manager = $this->makeEmployee('helper');
+        $this->makeEmployee('helper', ['id_atasan' => $manager->id_karyawan]);
+        $role = UserRole::query()->where('slug', 'helper')->firstOrFail();
 
         $this->assertTrue($manager->user->hasPermission('attendance.approve'));
 
@@ -128,12 +128,12 @@ class UserRoleManagementTest extends TestCase
         ])->assertSessionHasNoErrors();
 
         $this->assertFalse($manager->user->fresh()->hasPermission('attendance.approve'));
-        $this->assertFalse($this->makeEmployee('karyawan')->user->hasPermission('attendance.approve'));
+        $this->assertFalse($this->makeEmployee('helper')->user->hasPermission('attendance.approve'));
     }
 
     public function test_custom_role_can_be_assigned_to_new_user_and_filters_correctly(): void
     {
-        $admin = User::factory()->approved()->create(['role' => 'super_admin']);
+        $admin = User::factory()->approved()->create(['role' => 'superadmin']);
         $role = UserRole::query()->create([
             'nama_role' => 'Auditor',
             'slug' => 'auditor',
@@ -169,10 +169,10 @@ class UserRoleManagementTest extends TestCase
             'permissions' => ['attendance.view', 'attendance.approve'],
             'data_scope' => 'direct_reports',
         ]);
-        $manager = $this->makeEmployee('karyawan');
+        $manager = $this->makeEmployee('helper');
         $manager->user->update(['id_role' => $role->id_role]);
-        $report = $this->makeEmployee('karyawan', ['id_atasan' => $manager->id_karyawan]);
-        $other = $this->makeEmployee('karyawan');
+        $report = $this->makeEmployee('helper', ['id_atasan' => $manager->id_karyawan]);
+        $other = $this->makeEmployee('helper');
         $today = now()->toDateString();
         $reportAttendance = $this->makeAttendance($report, $today, '08:40:00');
         $otherAttendance = $this->makeAttendance($other, $today, '08:41:00');
@@ -203,9 +203,9 @@ class UserRoleManagementTest extends TestCase
             'permissions' => ['employees.view', 'employees.update'],
             'data_scope' => 'all',
         ]);
-        $actor = $this->makeEmployee('karyawan');
+        $actor = $this->makeEmployee('helper');
         $actor->user->update(['id_role' => $role->id_role]);
-        $target = $this->makeEmployee('karyawan', ['gaji_pokok' => 5000000]);
+        $target = $this->makeEmployee('helper', ['gaji_pokok' => 5000000]);
 
         $this->actingAs($actor->user)->get(route('employees.edit', $target))
             ->assertOk()
@@ -224,7 +224,7 @@ class UserRoleManagementTest extends TestCase
 
     public function test_role_cannot_be_deleted_while_assigned_and_invalid_permissions_are_rejected(): void
     {
-        $admin = User::factory()->approved()->create(['role' => 'super_admin']);
+        $admin = User::factory()->approved()->create(['role' => 'superadmin']);
         $role = UserRole::query()->create([
             'nama_role' => 'Pengawas',
             'slug' => 'pengawas',

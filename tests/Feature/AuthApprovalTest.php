@@ -2,7 +2,9 @@
 
 namespace Tests\Feature;
 
+use App\Models\Attendance;
 use App\Models\Employee;
+use App\Models\LeaveRequest;
 use App\Models\User;
 use Database\Seeders\DashboardDemoSeeder;
 use Database\Seeders\PayrollSystemSeeder;
@@ -24,7 +26,7 @@ class AuthApprovalTest extends TestCase
         $user = User::where('email', 'adhi@example.com')->firstOrFail();
         $this->assertSame('pending', $user->status_persetujuan);
         $this->assertSame('aktif', $user->status);
-        $this->assertSame('karyawan', $user->role);
+        $this->assertSame('helper', $user->role);
 
         $employee = Employee::where('id_pengguna', $user->id_pengguna)->firstOrFail();
         $this->assertSame('Adhi Puspito', $employee->nama_lengkap);
@@ -79,11 +81,11 @@ class AuthApprovalTest extends TestCase
     {
         $this->seed(PayrollSystemSeeder::class);
         $this->seed(DashboardDemoSeeder::class);
-        $counts = [Employee::count(), \App\Models\Attendance::count(), \App\Models\LeaveRequest::count()];
+        $counts = [Employee::count(), Attendance::count(), LeaveRequest::count()];
 
         $this->seed(PayrollSystemSeeder::class);
         $this->seed(DashboardDemoSeeder::class);
 
-        $this->assertSame($counts, [Employee::count(), \App\Models\Attendance::count(), \App\Models\LeaveRequest::count()]);
+        $this->assertSame($counts, [Employee::count(), Attendance::count(), LeaveRequest::count()]);
     }
 }

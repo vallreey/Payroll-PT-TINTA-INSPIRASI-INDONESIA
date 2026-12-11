@@ -16,8 +16,8 @@ class UserStructureTest extends TestCase
 
     public function test_only_super_admin_can_open_the_structure_page(): void
     {
-        $admin = $this->makeEmployee('super_admin');
-        $hrd = $this->makeEmployee('hrd');
+        $admin = $this->makeEmployee('superadmin');
+        $hrd = $this->makeEmployee('admin');
 
         $this->actingAs($admin->user)->get(route('users.structure.index'))->assertOk();
         $this->actingAs($hrd->user)->get(route('users.structure.index'))->assertForbidden();
@@ -25,9 +25,9 @@ class UserStructureTest extends TestCase
 
     public function test_admin_can_assign_any_active_employee_as_direct_supervisor(): void
     {
-        $admin = $this->makeEmployee('super_admin');
-        $manager = $this->makeEmployee('karyawan', ['jabatan' => 'Koordinator Tim']);
-        $staff = $this->makeEmployee('karyawan', ['nama_lengkap' => 'Anggota Tim']);
+        $admin = $this->makeEmployee('superadmin');
+        $manager = $this->makeEmployee('helper', ['jabatan' => 'Koordinator Tim']);
+        $staff = $this->makeEmployee('helper', ['nama_lengkap' => 'Anggota Tim']);
 
         $this->actingAs($admin->user)
             ->patch(route('users.structure.update', $staff), ['id_atasan' => $manager->id_karyawan])
@@ -41,14 +41,14 @@ class UserStructureTest extends TestCase
 
     public function test_admin_can_search_employees_by_identity_or_current_supervisor_and_keep_search_after_update(): void
     {
-        $admin = $this->makeEmployee('super_admin');
-        $manager = $this->makeEmployee('karyawan', ['nama_lengkap' => 'Ayu Manager', 'nik' => 'MGR-SEARCH']);
-        $staff = $this->makeEmployee('karyawan', [
+        $admin = $this->makeEmployee('superadmin');
+        $manager = $this->makeEmployee('helper', ['nama_lengkap' => 'Ayu Manager', 'nik' => 'MGR-SEARCH']);
+        $staff = $this->makeEmployee('helper', [
             'nama_lengkap' => 'Budi Staff',
             'nik' => 'EMP-SEARCH',
             'id_atasan' => $manager->id_karyawan,
         ]);
-        $this->makeEmployee('karyawan', ['nama_lengkap' => 'Citra Lain', 'nik' => 'EMP-OTHER']);
+        $this->makeEmployee('helper', ['nama_lengkap' => 'Citra Lain', 'nik' => 'EMP-OTHER']);
 
         $this->actingAs($admin->user)
             ->get(route('users.structure.index', ['q' => 'EMP-SEARCH']))
@@ -72,9 +72,9 @@ class UserStructureTest extends TestCase
 
     public function test_live_search_returns_only_the_matching_employee_rows_as_json(): void
     {
-        $admin = $this->makeEmployee('super_admin');
-        $staff = $this->makeEmployee('karyawan', ['nama_lengkap' => 'Budi Staff', 'nik' => 'EMP-LIVE']);
-        $this->makeEmployee('karyawan', ['nama_lengkap' => 'Citra Lain', 'nik' => 'EMP-OTHER']);
+        $admin = $this->makeEmployee('superadmin');
+        $staff = $this->makeEmployee('helper', ['nama_lengkap' => 'Budi Staff', 'nik' => 'EMP-LIVE']);
+        $this->makeEmployee('helper', ['nama_lengkap' => 'Citra Lain', 'nik' => 'EMP-OTHER']);
 
         $response = $this->actingAs($admin->user)
             ->get(route('users.structure.index', ['q' => 'EMP-LIVE']), [
@@ -89,9 +89,9 @@ class UserStructureTest extends TestCase
 
     public function test_manager_can_approve_only_assigned_direct_reports(): void
     {
-        $manager = $this->makeEmployee('karyawan');
-        $report = $this->makeEmployee('karyawan', ['id_atasan' => $manager->id_karyawan]);
-        $other = $this->makeEmployee('karyawan');
+        $manager = $this->makeEmployee('helper');
+        $report = $this->makeEmployee('helper', ['id_atasan' => $manager->id_karyawan]);
+        $other = $this->makeEmployee('helper');
         $attendance = $this->makeAttendance($report, '2026-06-22', '08:40:00');
         $otherAttendance = $this->makeAttendance($other, '2026-06-22', '08:41:00');
 
@@ -108,9 +108,9 @@ class UserStructureTest extends TestCase
 
     public function test_ceo_can_approve_assigned_hrd_but_cannot_access_unassigned_employees(): void
     {
-        $ceo = $this->makeEmployee('direktur');
-        $hrd = $this->makeEmployee('hrd', ['id_atasan' => $ceo->id_karyawan]);
-        $staff = $this->makeEmployee('karyawan');
+        $ceo = $this->makeEmployee('audit');
+        $hrd = $this->makeEmployee('admin', ['id_atasan' => $ceo->id_karyawan]);
+        $staff = $this->makeEmployee('helper');
         $hrdAttendance = $this->makeAttendance($hrd, '2026-06-22', '08:40:00');
         $staffAttendance = $this->makeAttendance($staff, '2026-06-22', '08:41:00');
         $hrdLeave = LeaveRequest::create([
@@ -161,9 +161,9 @@ class UserStructureTest extends TestCase
 
     public function test_reporting_line_cannot_point_to_self_or_a_subordinate(): void
     {
-        $admin = $this->makeEmployee('super_admin');
-        $manager = $this->makeEmployee('karyawan');
-        $report = $this->makeEmployee('karyawan', ['id_atasan' => $manager->id_karyawan]);
+        $admin = $this->makeEmployee('superadmin');
+        $manager = $this->makeEmployee('helper');
+        $report = $this->makeEmployee('helper', ['id_atasan' => $manager->id_karyawan]);
 
         $this->actingAs($admin->user)
             ->patch(route('users.structure.update', $manager), ['id_atasan' => $manager->id_karyawan])

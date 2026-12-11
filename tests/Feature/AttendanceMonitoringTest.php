@@ -46,10 +46,10 @@ class AttendanceMonitoringTest extends TestCase
 
     public function test_hrd_sees_everyone_supervisor_sees_team_and_self_employee_sees_only_self(): void
     {
-        $hrd = $this->makeEmployee('hrd', ['nama_lengkap' => 'Hana HRD']);
-        $boss = $this->makeEmployee('supervisor', ['nama_lengkap' => 'Sinta Supervisor']);
-        $mine = $this->makeEmployee('karyawan', ['nama_lengkap' => 'Anak Buah', 'id_atasan' => $boss->id_karyawan]);
-        $other = $this->makeEmployee('karyawan', ['nama_lengkap' => 'Orang Lain']);
+        $hrd = $this->makeEmployee('admin', ['nama_lengkap' => 'Hana HRD']);
+        $boss = $this->makeEmployee('admin', ['nama_lengkap' => 'Sinta Supervisor']);
+        $mine = $this->makeEmployee('helper', ['nama_lengkap' => 'Anak Buah', 'id_atasan' => $boss->id_karyawan]);
+        $other = $this->makeEmployee('helper', ['nama_lengkap' => 'Orang Lain']);
         foreach ([$hrd, $boss, $mine, $other] as $e) {
             $this->makeAttendance($e, '2026-06-22', '08:40:00');
         }
@@ -67,9 +67,9 @@ class AttendanceMonitoringTest extends TestCase
 
     public function test_default_date_is_today_for_managers_and_empty_date_shows_all(): void
     {
-        $hrd = $this->makeEmployee('hrd');
-        $a = $this->makeEmployee('karyawan', ['nama_lengkap' => 'Hari Ini']);
-        $b = $this->makeEmployee('karyawan', ['nama_lengkap' => 'Kemarin']);
+        $hrd = $this->makeEmployee('admin');
+        $a = $this->makeEmployee('helper', ['nama_lengkap' => 'Hari Ini']);
+        $b = $this->makeEmployee('helper', ['nama_lengkap' => 'Kemarin']);
         $this->makeAttendance($a, '2026-06-22', '08:40:00');
         $this->makeAttendance($b, '2026-06-19', '08:40:00');
 
@@ -82,9 +82,9 @@ class AttendanceMonitoringTest extends TestCase
 
     public function test_filters_by_division_status_and_search(): void
     {
-        $hrd = $this->makeEmployee('hrd');
-        $a = $this->makeEmployee('karyawan', ['nama_lengkap' => 'Andi Marketing', 'id_departemen' => $this->departmentNamed('Marketing')->id_departemen]);
-        $b = $this->makeEmployee('karyawan', ['nama_lengkap' => 'Budi Kreatif', 'id_departemen' => $this->departmentNamed('Kreatif')->id_departemen]);
+        $hrd = $this->makeEmployee('admin');
+        $a = $this->makeEmployee('helper', ['nama_lengkap' => 'Andi Marketing', 'id_departemen' => $this->departmentNamed('Marketing')->id_departemen]);
+        $b = $this->makeEmployee('helper', ['nama_lengkap' => 'Budi Kreatif', 'id_departemen' => $this->departmentNamed('Kreatif')->id_departemen]);
         $this->makeAttendance($a, '2026-06-22', '08:40:00');
         $this->makeAttendance($b, '2026-06-22', '09:30:00', ['status_persetujuan' => 'approved']);
 
@@ -102,9 +102,9 @@ class AttendanceMonitoringTest extends TestCase
 
     public function test_pending_rows_come_first_and_pagination_works(): void
     {
-        $hrd = $this->makeEmployee('hrd');
+        $hrd = $this->makeEmployee('admin');
         for ($i = 1; $i <= 12; $i++) {
-            $e = $this->makeEmployee('karyawan', ['nama_lengkap' => sprintf('Pegawai %02d', $i)]);
+            $e = $this->makeEmployee('helper', ['nama_lengkap' => sprintf('Pegawai %02d', $i)]);
             $this->makeAttendance($e, '2026-06-22', '08:'.sprintf('%02d', 10 + $i).':00', ['status_persetujuan' => $i === 12 ? 'pending' : 'approved']);
         }
 
@@ -116,14 +116,14 @@ class AttendanceMonitoringTest extends TestCase
     public function test_summary_counts_follow_the_documented_rules(): void
     {
         $scope = fn () => Employee::query();
-        $early = $this->makeEmployee('karyawan');   // 08:20 -> early
-        $onTime = $this->makeEmployee('karyawan');  // 08:45 -> on time
-        $late = $this->makeEmployee('karyawan');    // 09:30 -> late
-        $none = $this->makeEmployee('karyawan');    // tidak ada absensi -> no clock in
-        $cuti = $this->makeEmployee('karyawan');
-        $izin = $this->makeEmployee('karyawan');
-        $rejected = $this->makeEmployee('karyawan'); // absensi ditolak -> tidak dihitung hadir
-        $resigned = $this->makeEmployee('karyawan', ['status' => 'nonaktif']);
+        $early = $this->makeEmployee('helper');   // 08:20 -> early
+        $onTime = $this->makeEmployee('helper');  // 08:45 -> on time
+        $late = $this->makeEmployee('helper');    // 09:30 -> late
+        $none = $this->makeEmployee('helper');    // tidak ada absensi -> no clock in
+        $cuti = $this->makeEmployee('helper');
+        $izin = $this->makeEmployee('helper');
+        $rejected = $this->makeEmployee('helper'); // absensi ditolak -> tidak dihitung hadir
+        $resigned = $this->makeEmployee('helper', ['status' => 'nonaktif']);
 
         $this->makeAttendance($early, '2026-06-22', '08:20:00', ['jam_keluar' => '15:00:00']); // pulang awal
         $this->makeAttendance($onTime, '2026-06-22', '08:45:00');
@@ -150,7 +150,7 @@ class AttendanceMonitoringTest extends TestCase
 
     public function test_summary_ignores_unapproved_leave_and_weekends(): void
     {
-        $e = $this->makeEmployee('karyawan');
+        $e = $this->makeEmployee('helper');
         $this->leave($e, 'cuti', 'pending'); // belum disetujui -> tidak dianggap sedang cuti
 
         $s = app(AttendanceSummary::class)->forDate(Employee::query(), CarbonImmutable::parse('2026-06-22'));
@@ -165,7 +165,7 @@ class AttendanceMonitoringTest extends TestCase
 
     public function test_summary_card_is_rendered_for_managers(): void
     {
-        $hrd = $this->makeEmployee('hrd');
+        $hrd = $this->makeEmployee('admin');
         $this->makeAttendance($hrd, '2026-06-22', '08:20:00');
 
         $this->actingAs($hrd->user)->get(route('attendance.index'))
@@ -176,11 +176,11 @@ class AttendanceMonitoringTest extends TestCase
     {
         Storage::disk('local')->put('absensi/test/masuk.jpg', base64_decode('/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP/bAEMA'));
 
-        $boss = $this->makeEmployee('supervisor');
-        $mine = $this->makeEmployee('karyawan', ['id_atasan' => $boss->id_karyawan]);
-        $stranger = $this->makeEmployee('karyawan');
-        $otherBoss = $this->makeEmployee('supervisor');
-        $hrd = $this->makeEmployee('hrd');
+        $boss = $this->makeEmployee('admin');
+        $mine = $this->makeEmployee('helper', ['id_atasan' => $boss->id_karyawan]);
+        $stranger = $this->makeEmployee('helper');
+        $otherBoss = $this->makeEmployee('admin');
+        $hrd = $this->makeEmployee('admin');
         $a = $this->makeAttendance($mine, '2026-06-22', '08:40:00');
 
         $url = route('attendance.photo', [$a, 'masuk']);
@@ -198,8 +198,8 @@ class AttendanceMonitoringTest extends TestCase
 
     public function test_attendance_evidence_detail_includes_photos_times_and_openstreetmap_locations(): void
     {
-        $hrd = $this->makeEmployee('hrd');
-        $employee = $this->makeEmployee('karyawan', ['nama_lengkap' => 'Adhi']);
+        $hrd = $this->makeEmployee('admin');
+        $employee = $this->makeEmployee('helper', ['nama_lengkap' => 'Adhi']);
         $this->makeAttendance($employee, '2026-06-22', '08:40:00', [
             'foto_keluar' => 'absensi/test/keluar.jpg',
             'jam_keluar' => '17:05:00',

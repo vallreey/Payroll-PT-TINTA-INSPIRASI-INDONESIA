@@ -16,8 +16,8 @@ class NotificationsTest extends TestCase
 
     public function test_notification_dropdown_loads_only_the_users_notifications_in_pages(): void
     {
-        $owner = $this->makeEmployee('karyawan')->user;
-        $other = $this->makeEmployee('karyawan')->user;
+        $owner = $this->makeEmployee('helper')->user;
+        $other = $this->makeEmployee('helper')->user;
         $notifications = collect();
 
         for ($index = 1; $index <= 7; $index++) {
@@ -55,8 +55,8 @@ class NotificationsTest extends TestCase
 
     public function test_opening_notification_marks_it_read_and_redirects_to_its_target(): void
     {
-        $owner = $this->makeEmployee('karyawan')->user;
-        $other = $this->makeEmployee('karyawan')->user;
+        $owner = $this->makeEmployee('helper')->user;
+        $other = $this->makeEmployee('helper')->user;
         $targetUrl = route('leaves.index', [
             'tab' => 'terbaru',
             'date' => '2026-06-22',
@@ -83,7 +83,7 @@ class NotificationsTest extends TestCase
 
     public function test_external_notification_url_uses_a_safe_type_fallback(): void
     {
-        $owner = $this->makeEmployee('karyawan')->user;
+        $owner = $this->makeEmployee('helper')->user;
         $notification = Notifikasi::create([
             'id_pengguna' => $owner->id_pengguna,
             'judul' => 'Notifikasi',
@@ -99,8 +99,8 @@ class NotificationsTest extends TestCase
 
     public function test_legacy_attendance_notification_opens_and_updates_the_matching_attendance(): void
     {
-        $approver = $this->makeEmployee('hrd');
-        $employee = $this->makeEmployee('karyawan', ['nama_lengkap' => 'Budi Santoso']);
+        $approver = $this->makeEmployee('admin');
+        $employee = $this->makeEmployee('helper', ['nama_lengkap' => 'Budi Santoso']);
         $attendance = $this->makeAttendance($employee, '2026-11-29', '14:34:00');
         $notification = Notifikasi::create([
             'id_pengguna' => $approver->id_pengguna,
@@ -124,8 +124,8 @@ class NotificationsTest extends TestCase
 
     public function test_legacy_attendance_result_notification_opens_the_matching_decision(): void
     {
-        $approver = $this->makeEmployee('hrd');
-        $employee = $this->makeEmployee('karyawan');
+        $approver = $this->makeEmployee('admin');
+        $employee = $this->makeEmployee('helper');
         $attendance = $this->makeAttendance($employee, '2026-11-29', '14:34:00', [
             'status_persetujuan' => 'approved',
             'approved_by' => $approver->id_pengguna,
@@ -152,8 +152,8 @@ class NotificationsTest extends TestCase
 
     public function test_legacy_leave_notification_opens_and_updates_the_matching_request(): void
     {
-        $approver = $this->makeEmployee('hrd');
-        $employee = $this->makeEmployee('karyawan', ['nama_lengkap' => 'Adhi Firmansyah']);
+        $approver = $this->makeEmployee('admin');
+        $employee = $this->makeEmployee('helper', ['nama_lengkap' => 'Adhi Firmansyah']);
         $leave = LeaveRequest::create([
             'id_karyawan' => $employee->id_karyawan,
             'jenis' => 'izin',
@@ -188,8 +188,8 @@ class NotificationsTest extends TestCase
 
     public function test_legacy_leave_result_notification_opens_the_matching_decision(): void
     {
-        $approver = $this->makeEmployee('hrd');
-        $employee = $this->makeEmployee('karyawan');
+        $approver = $this->makeEmployee('admin');
+        $employee = $this->makeEmployee('helper');
         $leave = LeaveRequest::create([
             'id_karyawan' => $employee->id_karyawan,
             'jenis' => 'cuti',
@@ -224,7 +224,7 @@ class NotificationsTest extends TestCase
 
     public function test_shared_header_shows_unread_notification_count(): void
     {
-        $user = $this->makeEmployee('hrd')->user;
+        $user = $this->makeEmployee('admin')->user;
 
         foreach (['Notifikasi belum dibaca 1', 'Notifikasi belum dibaca 2'] as $title) {
             Notifikasi::create([
