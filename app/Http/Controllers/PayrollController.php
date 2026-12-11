@@ -8,12 +8,15 @@ use App\Models\Employee;
 use App\Models\Payroll;
 use App\Models\User;
 use App\Services\PayrollService;
+use App\Support\SimpleXlsx;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * Penggajian. HRD/Super Admin membuat draft bulanan; karyawan mengajukan "Ambil Gaji";
@@ -110,6 +113,34 @@ class PayrollController extends Controller
         ]);
     }
 
+    public function exportExcel(Request $request): Response|StreamedResponse
+    {
+        [$bulan, $tahun] = $this->period($request);
+        $filters = $this->filters($request);
+        $rows = $this->exportRows($request->user(), $bulan, $tahun, $filters);
+        $binary = SimpleXlsx::build($this->exportHeaders(), $rows, 'Penggajian');
+
+        return response($binary, 200, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'Content-Disposition' => 'attachment; filename="penggajian-'.$tahun.'-'.str_pad((string) $bulan, 2, '0', STR_PAD_LEFT).'.xlsx"',
+            'Cache-Control' => 'private, no-store',
+        ]);
+    }
+
+    public function exportPrint(Request $request): View
+    {
+        [$bulan, $tahun] = $this->period($request);
+        $filters = $this->filters($request);
+
+        return view('exports.table', [
+            'title' => 'Laporan Penggajian',
+            'subtitle' => 'PT. Tinta Inspirasi Indonesia, periode '.PayrollService::periodLabel($bulan, $tahun),
+            'headers' => $this->exportHeaders(),
+            'rows' => $this->exportRows($request->user(), $bulan, $tahun, $filters),
+            'printedBy' => $request->user()->nama_tampil,
+        ]);
+    }
+
     public function generate(Request $request): RedirectResponse
     {
         $user = $request->user();
@@ -171,6 +202,50 @@ class PayrollController extends Controller
     }
 
     // ---------------------------------------------------------------------
+
+    /** @return list<string> */
+    private function exportHeaders(): array
+    {
+        return ['Periode', 'NIK', 'Nama', 'Divisi', 'Gaji Pokok', 'Tunjangan', 'Potongan Cuti & Absensi', 'PPh21', 'BPJS TK', 'BPJS Kesehatan', 'Gaji Bersih', 'Status'];
+    }
+
+    /** @return list<array{0:string,1:?string,2:?string,3:?string,4:float,5:float,6:float,7:float,8:float,9:float,10:float,11:string}> */
+    private function exportRows(User $user, int $bulan, int $tahun, array $filters): array
+    {
+        $visible = Employee::query()->visibleTo($user)->select('tbl_karyawan.id_karyawan');
+        $statusLabels = ['draft' => 'Draft', 'pending_approval' => 'Diproses', 'approved' => 'Disetujui', 'rejected' => 'Ditolak', 'paid' => 'Selesai'];
+
+        return Payroll::query()
+            ->with(['employee.department:id_departemen,nama_departemen'])
+            ->whereIn('tbl_penggajian.id_karyawan', $visible)
+            ->where('bulan', $bulan)
+            ->where('tahun', $tahun)
+            ->when($filters['division'], fn (Builder $q, int $d) => $q->whereHas('employee', fn (Builder $e) => $e->where('id_departemen', $d)))
+            ->when($filters['status'], fn (Builder $q, string $status) => $q->where('tbl_penggajian.status', $status))
+            ->when($filters['q'] !== '', function (Builder $q) use ($filters) {
+                $like = '%'.addcslashes($filters['q'], '%_\\').'%';
+                $q->whereHas('employee', fn (Builder $e) => $e
+                    ->where('nama_lengkap', 'like', $like)
+                    ->orWhere('nik', 'like', $like));
+            })
+            ->orderBy('tbl_penggajian.id_penggajian')
+            ->get()
+            ->map(fn (Payroll $payroll) => [
+                PayrollService::periodLabel($bulan, $tahun),
+                $payroll->employee?->nik,
+                $payroll->employee?->nama_lengkap,
+                $payroll->employee?->department?->nama_departemen,
+                (float) $payroll->gaji_pokok,
+                (float) $payroll->tunjangan,
+                (float) $payroll->potongan_absensi,
+                (float) $payroll->pph21,
+                (float) $payroll->bpjs_tk,
+                (float) $payroll->bpjs_kes,
+                (float) $payroll->gaji_bersih,
+                $statusLabels[$payroll->status] ?? $payroll->status,
+            ])
+            ->all();
+    }
 
     private function act(\Closure $action, string $success): RedirectResponse
     {

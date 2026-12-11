@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Exceptions\AccountException;
 use App\Http\Requests\UserRequest;
+use App\Models\Department;
 use App\Models\User;
 use App\Models\UserRole;
 use App\Services\UserService;
@@ -49,7 +50,11 @@ class UserController extends Controller
     {
         Gate::authorize('create', User::class);
 
-        return view('users.form', ['account' => null, 'roleOptions' => $this->roleOptions()]);
+        return view('users.form', [
+            'account' => null,
+            'roleOptions' => $this->roleOptions(),
+            'departments' => Department::query()->orderBy('nama_departemen')->get(['id_departemen', 'nama_departemen']),
+        ]);
     }
 
     public function store(UserRequest $request): RedirectResponse
@@ -64,8 +69,9 @@ class UserController extends Controller
         Gate::authorize('update', $user);
 
         return view('users.form', [
-            'account' => $user->load(['employee:id_karyawan,id_pengguna,nama_lengkap', 'customRole']),
+            'account' => $user->load(['employee:id_karyawan,id_pengguna,id_departemen,nama_lengkap', 'employee.department:id_departemen,nama_departemen', 'customRole']),
             'roleOptions' => $this->roleOptions(),
+            'departments' => Department::query()->orderBy('nama_departemen')->get(['id_departemen', 'nama_departemen']),
         ]);
     }
 

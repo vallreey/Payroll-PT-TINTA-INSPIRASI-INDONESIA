@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Employee;
+use App\Models\EmployeeDocument;
 use App\Models\LeaveSetting;
 use App\Models\User;
 use App\Models\UserRole;
@@ -28,12 +29,12 @@ class EmployeeService
     private const NOT_NULL = ['gaji_pokok', 'sisa_cuti', 'status_kepegawaian'];
 
     /** Membuat akun login (langsung disetujui) dan data karyawan dalam satu transaksi. */
-    public function create(User $actor, array $data, ?UploadedFile $ktp = null): Employee
+    public function create(User $actor, array $data, ?UploadedFile $ktp = null, array $documents = []): Employee
     {
         $path = $ktp ? $this->storeKtp($ktp) : null;
 
         try {
-            return DB::transaction(function () use ($actor, $data, $path) {
+            return DB::transaction(function () use ($actor, $data, $path, $documents) {
                 $customRole = UserRole::query()->where('slug', $data['role'] ?? '')->where('is_builtin', false)->first();
                 $role = $customRole ? 'karyawan' : ($data['role'] ?? 'karyawan');
 
@@ -52,12 +53,15 @@ class EmployeeService
 
                 $annualQuota = $data['kuota_cuti_tahunan'] ?? LeaveSetting::current()->annualQuotaForRole($user->assignedRoleSlug());
 
-                return Employee::create($this->attributes($data) + [
+                $employee = Employee::create($this->attributes($data) + [
                     'id_pengguna' => $user->id_pengguna,
                     'dokumen_ktp' => $path,
                     'sisa_cuti' => $data['sisa_cuti'] ?? $annualQuota,
                     'tahun_kuota_cuti' => now()->year,
                 ]);
+                $this->storeDocuments($employee, $documents);
+
+                return $employee;
             });
         } catch (Throwable $e) {
             // Gagal menyimpan: jangan tinggalkan file yatim
@@ -67,13 +71,13 @@ class EmployeeService
     }
 
     /** Mengubah data karyawan; scan KTP lama dihapus hanya setelah data baru tersimpan. */
-    public function update(Employee $employee, array $data, ?UploadedFile $ktp = null): Employee
+    public function update(Employee $employee, array $data, ?UploadedFile $ktp = null, array $documents = []): Employee
     {
         $old = $employee->dokumen_ktp;
         $new = $ktp ? $this->storeKtp($ktp) : null;
 
         try {
-            DB::transaction(function () use ($employee, $data, $new): void {
+            DB::transaction(function () use ($employee, $data, $new, $documents): void {
                 $employee->update($this->attributes($data) + ($new ? ['dokumen_ktp' => $new] : []));
 
                 if (array_key_exists('role', $data)) {
@@ -83,6 +87,7 @@ class EmployeeService
                         'id_role' => $customRole?->id_role,
                     ]);
                 }
+                $this->storeDocuments($employee, $documents);
             });
         } catch (Throwable $e) {
             $this->deleteFile($new);
@@ -121,6 +126,47 @@ class EmployeeService
         }
 
         return $attributes;
+    }
+
+    private function storeDocuments(Employee $employee, array $documents): void
+    {
+        $labels = [
+            'lamaran' => 'Lamaran Kerja',
+            'jaminan_bpkb' => 'Jaminan BPKB',
+            'jaminan_ijazah' => 'Jaminan Ijazah',
+            'kk' => 'Kartu Keluarga',
+        ];
+
+        foreach ($documents as $key => $file) {
+            if (! isset($labels[$key]) || ! $file instanceof UploadedFile) {
+                continue;
+            }
+
+            $path = $file->store('karyawan/dokumen/'.$key, self::DISK);
+            if (! $path) {
+                throw new \RuntimeException('Dokumen karyawan gagal disimpan.');
+            }
+
+            $document = EmployeeDocument::query()
+                ->where('id_karyawan', $employee->id_karyawan)
+                ->where('jenis_dokumen', $labels[$key])
+                ->first();
+            $old = $document?->path_file;
+
+            if ($document) {
+                $document->update(['path_file' => $path]);
+            } else {
+                EmployeeDocument::create([
+                    'id_karyawan' => $employee->id_karyawan,
+                    'jenis_dokumen' => $labels[$key],
+                    'path_file' => $path,
+                ]);
+            }
+
+            if ($old) {
+                Storage::disk(self::DISK)->delete($old);
+            }
+        }
     }
 
     private function storeKtp(UploadedFile $file): string

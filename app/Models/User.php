@@ -238,6 +238,31 @@ class User extends Authenticatable
         return false;
     }
 
+    public function hasSpecialAttendance(): bool
+    {
+        $roleMatches = false;
+
+        if ($this->id_role !== null) {
+            $roleMatches = (bool) ($this->customRole?->attendance_special ?? false);
+        } else {
+            $roleMatches = (bool) ($this->builtinRole?->attendance_special ?? false);
+        }
+
+        if ($roleMatches) {
+            return true;
+        }
+
+        $departmentIds = PengaturanAplikasi::getValue('attendance_special_department_ids', []);
+        if (! is_array($departmentIds) || $departmentIds === []) {
+            return false;
+        }
+
+        $employeeDepartmentId = $this->employee?->id_departemen;
+
+        return $employeeDepartmentId !== null
+            && in_array((int) $employeeDepartmentId, array_map('intval', $departmentIds), true);
+    }
+
     public function hasSupervisorApprovalAccess(): bool
     {
         foreach ([

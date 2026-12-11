@@ -8,14 +8,14 @@
     // 'route' = nama route. Menu yang route-nya belum dibuat tampil nonaktif,
     // lalu otomatis jadi link begitu route dengan nama tsb didaftarkan.
     $menu = [
-        ['label' => 'Dashboard',          'icon' => 'dashboard',  'route' => 'dashboard',        'roles' => null],
-        ['label' => 'Absensi',            'icon' => 'attendance', 'route' => 'attendance.index', 'permission' => 'attendance.view'],
-        ['label' => 'Karyawan',           'icon' => 'employees',  'route' => 'employees.index',  'permission' => 'employees.view'],
-        ['label' => 'Penggajian',         'icon' => 'payroll',    'route' => 'payroll.index',    'permission' => 'payroll.view'],
-        ['label' => 'Izin & Cuti',        'icon' => 'leave',      'route' => 'leaves.index',     'permission' => 'leaves.view'],
-        ['label' => 'Tracking Lokasi',    'icon' => 'tracking',   'route' => 'tracking.index',   'permission' => 'tracking.view'],
-        ['label' => 'Manajemen Pengguna', 'icon' => 'users',      'route' => 'users.index',      'roles' => ['super_admin']],
-        ['label' => 'Pengaturan',         'icon' => 'settings',   'route' => 'settings.index',   'roles' => null],
+        ['label' => 'Dashboard',          'icon' => 'dashboard',  'image' => 'DashboardIcon.png',         'route' => 'dashboard',        'roles' => null],
+        ['label' => 'Absensi',            'icon' => 'attendance', 'image' => 'AbsensiIcon.png',            'route' => 'attendance.index', 'permission' => 'attendance.view'],
+        ['label' => 'Karyawan',           'icon' => 'employees',  'image' => 'KaryawanIcon.png',           'route' => 'employees.index',  'permission' => 'employees.view'],
+        ['label' => 'Penggajian',         'icon' => 'payroll',    'image' => 'PenggajianIcon.png',         'route' => 'payroll.index',    'permission' => 'payroll.view'],
+        ['label' => 'Izin & Cuti',        'icon' => 'leave',      'image' => 'IzinCutiIcon.png',           'route' => 'leaves.index',     'permission' => 'leaves.view'],
+        ['label' => 'Tracking Lokasi',    'icon' => 'tracking',   'image' => 'TrackingLokasiIcon.png',     'route' => 'tracking.index',   'permission' => 'tracking.view'],
+        ['label' => 'Manajemen Pengguna', 'icon' => 'users',      'image' => 'ManajemenPenggunaIcon.png', 'route' => 'users.index',      'roles' => ['super_admin']],
+        ['label' => 'Pengaturan',         'icon' => 'settings',   'image' => 'SettingsIcon.png',           'route' => 'settings.index',   'roles' => null],
     ];
 
     $menu = array_filter($menu, fn ($m) => isset($m['permission'])
@@ -30,6 +30,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>{{ $title }} - PT. Tinta Inspirasi Indonesia</title>
+    <link rel="icon" type="image/png" href="{{ asset('images/logoPT.png') }}">
     @stack('styles')
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -89,13 +90,13 @@
                        @if ($active) aria-current="page" @endif
                        @click="if (!isDesktop) open = false"
                        class="relative flex items-center gap-3 whitespace-nowrap rounded-lg px-3 py-2.5 text-sm transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#1D4ED8] {{ $active ? 'bg-[#EFF6FF] font-semibold text-[#1D4ED8]' : 'font-medium text-[#434655] hover:bg-slate-50 hover:text-[#1A1B23]' }}">
-                        <x-icon :name="$item['icon']" size="size-5" />
+                        <img src="{{ asset('images/'.$item['image']) }}" alt="" class="size-5 object-contain">
                         <span>{{ $item['label'] }}</span>
                     </a>
                 @else
                     <span aria-disabled="true" title="Halaman belum tersedia"
                           class="flex cursor-default items-center gap-3 whitespace-nowrap rounded-lg px-3 py-2.5 text-sm font-medium text-[#64748B]">
-                        <x-icon :name="$item['icon']" size="size-5" />
+                        <img src="{{ asset('images/'.$item['image']) }}" alt="" class="size-5 object-contain opacity-60">
                         <span>{{ $item['label'] }}</span>
                     </span>
                 @endif
@@ -324,10 +325,10 @@
 
     @php
         $quickMenu = array_filter([
-            ['label' => 'Beranda', 'icon' => 'dashboard', 'route' => 'dashboard', 'permission' => null],
-            ['label' => 'Absensi', 'icon' => 'attendance', 'route' => 'attendance.index', 'permission' => 'attendance.view'],
-            ['label' => 'Gaji', 'icon' => 'payroll', 'route' => 'payroll.index', 'permission' => 'payroll.view'],
-            ['label' => 'Izin/Cuti', 'icon' => 'leave', 'route' => 'leaves.index', 'permission' => 'leaves.view'],
+                ['label' => 'Beranda', 'image' => 'DashboardIcon.png', 'route' => 'dashboard', 'permission' => null],
+                ['label' => 'Absensi', 'image' => 'AbsensiIcon.png', 'route' => 'attendance.index', 'permission' => 'attendance.view'],
+                ['label' => 'Gaji', 'image' => 'PenggajianIcon.png', 'route' => 'payroll.index', 'permission' => 'payroll.view'],
+                ['label' => 'Izin/Cuti', 'image' => 'IzinCutiIcon.png', 'route' => 'leaves.index', 'permission' => 'leaves.view'],
         ], fn ($item) => $item['permission'] === null || $user->hasPermission($item['permission']));
     @endphp
     <nav aria-label="Navigasi cepat mobile" class="mobile-bottom-nav fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 gap-1 border-t border-[#E2E8F0] bg-white px-1.5 py-1.5 lg:hidden">
@@ -339,13 +340,13 @@
                @if ($active) aria-current="page" @endif
                @click="if (!isDesktop) open = false"
                class="flex min-h-11 flex-col items-center justify-center gap-0.5 rounded py-1 text-[11px] font-medium {{ $active ? 'bg-[#EFF6FF] font-semibold text-[#1D4ED8]' : 'text-[#64748B] hover:bg-slate-50' }}">
-                <x-icon :name="$item['icon']" size="size-5" />
+                <img src="{{ asset('images/'.$item['image']) }}" alt="" class="size-5 object-contain">
                 <span>{{ $item['label'] }}</span>
             </a>
         @endforeach
         <button type="button" @click="open = true" aria-controls="sidebar" :aria-expanded="open.toString()"
                 class="flex min-h-11 flex-col items-center justify-center gap-0.5 rounded py-1 text-[11px] font-medium text-[#64748B] hover:bg-slate-50">
-            <x-icon name="menu" size="size-5" />
+            <img src="{{ asset('images/SettingsIcon.png') }}" alt="" class="size-5 object-contain">
             <span>Menu</span>
         </button>
     </nav>

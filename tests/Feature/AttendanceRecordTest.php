@@ -3,9 +3,13 @@
 namespace Tests\Feature;
 
 use App\Models\Attendance;
+use App\Models\Department;
+use App\Models\LocationAssignment;
 use App\Models\Notifikasi;
 use App\Models\PengaturanAplikasi;
 use App\Models\User;
+use App\Models\UserRole;
+use App\Services\AttendanceService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
@@ -235,6 +239,135 @@ class AttendanceRecordTest extends TestCase
 
         $this->checkIn($employee->user)->assertSessionHasErrors('absensi');
         $this->assertSame(1, Attendance::count());
+    }
+
+    public function test_super_admin_can_configure_special_attendance_roles_in_settings(): void
+    {
+        $admin = User::factory()->approved()->create(['role' => 'super_admin']);
+        $supplierDepartment = Department::query()->create(['nama_departemen' => 'Supplier']);
+        $supplierRole = UserRole::query()->create([
+            'nama_role' => 'Supplier',
+            'slug' => 'supplier',
+            'permissions' => ['attendance.view'],
+            'data_scope' => 'own',
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('settings.attendance-special'))
+            ->assertOk()
+            ->assertSee('Absensi Khusus')
+            ->assertSee('Supplier');
+
+        $this->actingAs($admin)
+            ->put(route('settings.attendance-special.update'), [
+                'role_ids' => [$supplierRole->id_role],
+                'department_ids' => [$supplierDepartment->id_departemen],
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $this->assertTrue((bool) $supplierRole->fresh()->attendance_special);
+
+        $employee = $this->makeEmployee('karyawan', [], ['id_role' => $supplierRole->id_role]);
+        $this->assertTrue($employee->user->fresh()->hasSpecialAttendance());
+
+        $departmentEmployee = $this->makeEmployee('karyawan', ['id_departemen' => $supplierDepartment->id_departemen]);
+        $this->assertTrue($departmentEmployee->user->fresh()->hasSpecialAttendance());
+    }
+
+    public function test_configured_office_location_blocks_users_outside_radius(): void
+    {
+        $department = Department::query()->create(['nama_departemen' => 'Gudang']);
+        $role = UserRole::query()->create([
+            'nama_role' => 'Admin Gudang',
+            'slug' => 'admin_gudang',
+            'permissions' => ['attendance.view'],
+            'data_scope' => 'own',
+        ]);
+        $employee = $this->makeEmployee('karyawan', ['id_departemen' => $department->id_departemen, 'status' => 'aktif'], ['id_role' => $role->id_role]);
+
+        PengaturanAplikasi::setValue('office_attendance_location', [
+            'latitude' => -7.4243,
+            'longitude' => 109.2302,
+            'radius_meters' => 100,
+            'role_ids' => [$role->id_role],
+            'department_ids' => [$department->id_departemen],
+        ]);
+
+        $this->checkIn($employee->user, [
+            'latitude' => '-7.4243',
+            'longitude' => '109.2302',
+        ])->assertSessionHasNoErrors();
+
+        $employee2 = $this->makeEmployee('karyawan', ['id_departemen' => $department->id_departemen, 'status' => 'aktif'], ['id_role' => $role->id_role]);
+        $this->checkIn($employee2->user, [
+            'latitude' => '-7.5000',
+            'longitude' => '109.3000',
+        ])->assertSessionHasErrors('absensi');
+    }
+
+    public function test_special_attendance_role_can_record_multiple_locations_in_one_day(): void
+    {
+        $role = UserRole::query()->create([
+            'nama_role' => 'Supplier',
+            'slug' => 'supplier',
+            'permissions' => ['attendance.view'],
+            'data_scope' => 'own',
+            'attendance_special' => true,
+        ]);
+        $employee = $this->makeEmployee('karyawan', ['status' => 'aktif'], ['id_role' => $role->id_role]);
+        $this->assertTrue($employee->user->fresh()->hasSpecialAttendance());
+
+        $pointA = LocationAssignment::create([
+            'id_karyawan' => $employee->id_karyawan,
+            'nama_lokasi' => 'Titik A',
+            'latitude' => -7.4243,
+            'longitude' => 109.2302,
+            'id_pemberi_tugas' => $employee->user->id_pengguna,
+        ]);
+        $pointB = LocationAssignment::create([
+            'id_karyawan' => $employee->id_karyawan,
+            'nama_lokasi' => 'Titik B',
+            'latitude' => -7.4250,
+            'longitude' => 109.2310,
+            'id_pemberi_tugas' => $employee->user->id_pengguna,
+        ]);
+
+        $this->actingAs($employee->user)->get(route('attendance.record'))
+            ->assertOk()
+            ->assertSee('Lokasi tujuan')
+            ->assertSee('Titik A')
+            ->assertSee('Titik B');
+
+        app(AttendanceService::class)->checkInSpecial(
+            $employee,
+            $this->photo(),
+            -7.4243,
+            109.2302,
+            $pointA->id_tujuan,
+        );
+        $this->assertSame(1, Attendance::where('id_karyawan', $employee->id_karyawan)->count());
+
+        Carbon::setTestNow('2026-06-22 10:30:00');
+        app(AttendanceService::class)->checkInSpecial(
+            $employee,
+            $this->photo('titik-b.jpg'),
+            -7.4250,
+            109.2310,
+            $pointB->id_tujuan,
+        );
+
+        $this->assertSame(2, Attendance::where('id_karyawan', $employee->id_karyawan)->count());
+        $this->assertDatabaseHas('tbl_absensi', [
+            'id_karyawan' => $employee->id_karyawan,
+            'id_tujuan' => $pointA->id_tujuan,
+            'nama_lokasi' => 'Titik A',
+        ]);
+        $this->assertDatabaseHas('tbl_absensi', [
+            'id_karyawan' => $employee->id_karyawan,
+            'id_tujuan' => $pointB->id_tujuan,
+            'nama_lokasi' => 'Titik B',
+        ]);
     }
 
     public function test_record_page_shows_the_right_step_and_guests_are_redirected(): void

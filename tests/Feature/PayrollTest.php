@@ -6,6 +6,7 @@ use App\Models\Employee;
 use App\Models\LeaveRequest;
 use App\Models\Notifikasi;
 use App\Models\Payroll;
+use App\Models\PengaturanAplikasi;
 use App\Services\PayrollService;
 use App\Support\WorkCalendar;
 use Carbon\CarbonImmutable;
@@ -118,8 +119,32 @@ class PayrollTest extends TestCase
 
         $c = $service->calculate($e, 5, 2026);
 
-        $this->assertEquals(200000, $c['potongan_absensi']);
-        $this->assertEquals($this->workDays * 100000 - 200000, $c['gaji_bersih']);
+        $leaveDeduction = round((float) $e->gaji_pokok / 23, 2);
+        $this->assertEquals(round(200000 + $leaveDeduction, 2), $c['potongan_absensi']);
+        $this->assertEquals(round($this->workDays * 100000 - 200000 - $leaveDeduction, 2), $c['gaji_bersih']);
+    }
+
+    public function test_configurable_cutoff_and_leave_divisor_are_applied(): void
+    {
+        PengaturanAplikasi::setValue('payroll_settings', [
+            'cutoff_day' => 25,
+            'leave_workdays' => 23,
+        ]);
+
+        $employee = $this->staff(['gaji_pokok' => 2300000]);
+        $this->attendAllExcept($employee);
+        LeaveRequest::create([
+            'id_karyawan' => $employee->id_karyawan,
+            'jenis' => 'cuti',
+            'tanggal_mulai' => '2026-05-26',
+            'tanggal_selesai' => '2026-05-27',
+            'total_hari' => 2,
+            'alasan' => 'Cuti',
+            'status' => 'approved',
+        ]);
+
+        $calculated = app(PayrollService::class)->calculate($employee, 5, 2026);
+        $this->assertEquals(2300000 / 23 * 0, $calculated['potongan_absensi']);
     }
 
     public function test_rejected_attendance_and_pending_leave_count_as_absent_but_pending_attendance_does_not(): void
@@ -174,7 +199,11 @@ class PayrollTest extends TestCase
 
         $absent = $this->staff(['gaji_pokok' => 3000000]); // tidak pernah absen -> seluruh bulan alpha
         $c2 = app(PayrollService::class)->calculate($absent, 5, 2026);
-        $this->assertEquals(3000000, $c2['potongan_absensi']); // dibatasi gaji pokok
+        $cutoffAbsenceDays = WorkCalendar::workingDaysBetween(
+            CarbonImmutable::create(2026, 5, 1),
+            CarbonImmutable::create(2026, 5, 25),
+        );
+        $this->assertEquals(round(3000000 / $this->workDays * $cutoffAbsenceDays, 2), $c2['potongan_absensi']);
         $this->assertGreaterThanOrEqual(0, $c2['gaji_bersih']);
     }
 

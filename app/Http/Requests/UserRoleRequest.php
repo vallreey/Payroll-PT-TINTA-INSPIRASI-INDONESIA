@@ -14,7 +14,9 @@ class UserRoleRequest extends FormRequest
 {
     protected function prepareForValidation(): void
     {
-        $this->merge(['permissions' => $this->input('permissions', [])]);
+        $this->merge([
+            'permissions' => $this->input('permissions', []),
+        ]);
     }
 
     public function authorize(): bool

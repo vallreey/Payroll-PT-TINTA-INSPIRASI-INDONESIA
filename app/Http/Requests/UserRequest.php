@@ -36,6 +36,7 @@ class UserRequest extends FormRequest
             // Super Admin tidak punya data karyawan, jadi username dipakai sebagai nama tampil
             'username' => [$isAdminRole ? 'required' : 'nullable', 'string', 'max:100', 'regex:/^[A-Za-z0-9._-]+$/',
                 Rule::unique('tbl_pengguna', 'username')->ignore($target?->id_pengguna, 'id_pengguna')],
+            'id_departemen' => ['nullable', 'integer', 'exists:tbl_departemen,id_departemen'],
         ];
 
         if (! $target) {

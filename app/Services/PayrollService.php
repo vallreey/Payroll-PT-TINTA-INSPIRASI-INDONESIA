@@ -7,6 +7,7 @@ use App\Models\Attendance;
 use App\Models\Employee;
 use App\Models\LeaveRequest;
 use App\Models\Payroll;
+use App\Models\PengaturanAplikasi;
 use App\Models\User;
 use App\Support\WorkCalendar;
 use Carbon\CarbonImmutable;
@@ -139,6 +140,13 @@ class PayrollService
     {
         $start = self::periodStart($bulan, $tahun);
         $end = $start->endOfMonth()->startOfDay();
+        $payrollSettings = PengaturanAplikasi::getValue('payroll_settings', [
+            'cutoff_day' => 25,
+            'leave_workdays' => 23,
+        ]);
+        $cutoffDay = max(1, min(28, (int) ($payrollSettings['cutoff_day'] ?? 25)));
+        $leaveWorkdays = max(1, (int) ($payrollSettings['leave_workdays'] ?? 23));
+        $cutoff = $start->day(min($cutoffDay, $start->daysInMonth))->endOfDay();
 
         $workDaysInMonth = WorkCalendar::workingDaysBetween($start, $end);
         $joined = $employee->tanggal_masuk ? CarbonImmutable::parse($employee->tanggal_masuk)->startOfDay() : null;
@@ -152,8 +160,24 @@ class PayrollService
             ? round((float) $employee->gaji_pokok * ($workDaysEmployed / $workDaysInMonth), 2)
             : 0.0;
 
-        $alphaDays = $this->alphaDays($employee, $from, min($end, CarbonImmutable::now()->startOfDay()->subDay()));
-        $potongan = min($gajiPokok, round($alphaDays * $dailyRate, 2));
+        $observationEnd = $end;
+        if ($cutoff->lt($observationEnd)) {
+            $observationEnd = $cutoff;
+        }
+        $today = CarbonImmutable::now()->startOfDay();
+        if ($today->lt($observationEnd)) {
+            $observationEnd = $today;
+        }
+        $alphaDays = $this->alphaDays($employee, $from, $observationEnd);
+        $absenceDeduction = round($alphaDays * $dailyRate, 2);
+        $leaveDeduction = $this->approvedLeaveDeduction(
+            $employee,
+            $from,
+            $observationEnd,
+            (float) $employee->gaji_pokok,
+            $leaveWorkdays,
+        );
+        $potongan = min($gajiPokok, round($absenceDeduction + $leaveDeduction, 2));
 
         $rate = fn (string $key) => round($gajiPokok * ((float) config("payroll.{$key}", 0)) / 100, 2);
 
@@ -225,6 +249,45 @@ class PayrollService
         }
 
         return $alpha;
+    }
+
+    private function approvedLeaveDeduction(
+        Employee $employee,
+        CarbonImmutable $from,
+        CarbonImmutable $to,
+        float $baseSalary,
+        int $leaveWorkdays,
+    ): float {
+        if ($from->gt($to) || $baseSalary <= 0 || $leaveWorkdays <= 0) {
+            return 0.0;
+        }
+
+        $leaveDays = LeaveRequest::query()
+            ->where('id_karyawan', $employee->id_karyawan)
+            ->where('jenis', 'cuti')
+            ->where('status', 'approved')
+            ->whereDate('tanggal_mulai', '<=', $to->toDateString())
+            ->whereDate('tanggal_selesai', '>=', $from->toDateString())
+            ->get(['tanggal_mulai', 'tanggal_selesai'])
+            ->flatMap(function (LeaveRequest $leave) use ($from, $to): array {
+                $days = [];
+                $start = $leave->tanggal_mulai->toImmutable();
+                if ($start->lt($from)) {
+                    $start = $from;
+                }
+                for ($day = $start;
+                    $day->lte($leave->tanggal_selesai) && $day->lte($to);
+                    $day = $day->addDay()) {
+                    $days[$day->toDateString()] = true;
+                }
+
+                return array_keys($days);
+            })
+            ->unique()
+            ->filter(fn (string $date) => WorkCalendar::isPayableWorkingDay(CarbonImmutable::parse($date)))
+            ->count();
+
+        return round(($baseSalary / $leaveWorkdays) * $leaveDays, 2);
     }
 
     /** "Ambil Gaji": karyawan mengajukan klaim ke atasan. Komponen dihitung ulang agar potongan absensi final. */

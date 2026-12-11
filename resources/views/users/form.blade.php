@@ -70,6 +70,22 @@
                         <input id="username" name="username" type="text" value="{{ $val('username') }}" maxlength="100" autocomplete="off" class="{{ $input }}">
                     </x-field>
 
+                    @if ($editing && $account->employee)
+                        <x-field name="id_departemen" label="Divisi">
+                            <div class="relative">
+                                <select id="id_departemen" name="id_departemen" class="{{ $select }}">
+                                    <option value="">Belum diisi</option>
+                                    @foreach ($departments as $department)
+                                        <option value="{{ $department->id_departemen }}" @selected((int) old('id_departemen', $account->employee->id_departemen) === $department->id_departemen)>
+                                            {{ $department->nama_departemen }}
+                                        </option>
+                                    @endforeach
+                                </select>
+                                <span class="pointer-events-none absolute inset-y-0 right-3 flex items-center text-gray-500"><x-icon name="chevron-down" size="size-4" /></span>
+                            </div>
+                        </x-field>
+                    @endif
+
                     @unless ($editing)
                         <x-field name="password" label="Kata sandi awal" hint="Minimal 8 karakter, mengandung huruf dan angka." required>
                             <input id="password" name="password" type="password" autocomplete="new-password" maxlength="72" class="{{ $input }}">
@@ -90,6 +106,19 @@
                         </x-field>
                         <x-field name="nik" label="Employee ID (NIK)" hint="Unik; huruf, angka, titik, strip." required>
                             <input id="nik" name="nik" type="text" value="{{ old('nik') }}" maxlength="20" class="{{ $input }}">
+                        </x-field>
+                        <x-field name="id_departemen" label="Divisi">
+                            <div class="relative">
+                                <select id="id_departemen" name="id_departemen" class="{{ $select }}">
+                                    <option value="">Belum diisi</option>
+                                    @foreach ($departments as $department)
+                                        <option value="{{ $department->id_departemen }}" @selected((int) old('id_departemen') === $department->id_departemen)>
+                                            {{ $department->nama_departemen }}
+                                        </option>
+                                    @endforeach
+                                </select>
+                                <span class="pointer-events-none absolute inset-y-0 right-3 flex items-center text-gray-500"><x-icon name="chevron-down" size="size-4" /></span>
+                            </div>
                         </x-field>
                     </div>
                 </section>

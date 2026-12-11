@@ -61,6 +61,21 @@
                 @error('early_minutes') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
             </div>
 
+            <div class="mt-6 grid gap-5 border-t border-gray-100 pt-6 sm:grid-cols-2">
+                <div>
+                    <label class="mb-2 block text-sm font-medium">Tanggal Cutoff Penggajian</label>
+                    <input type="number" name="cutoff_day" min="1" max="28" value="{{ old('cutoff_day', $payroll['cutoff_day'] ?? 25) }}" class="w-full rounded-lg border-gray-300 text-sm">
+                    <p class="mt-1 text-xs text-gray-500">Hari akhir perhitungan gaji dalam periode bulan berjalan.</p>
+                    @error('cutoff_day') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
+                </div>
+                <div>
+                    <label class="mb-2 block text-sm font-medium">Pembagi Hari Kerja Cuti</label>
+                    <input type="number" name="leave_workdays" min="1" max="31" value="{{ old('leave_workdays', $payroll['leave_workdays'] ?? 23) }}" class="w-full rounded-lg border-gray-300 text-sm">
+                    <p class="mt-1 text-xs text-gray-500">Potongan cuti dihitung: gaji pokok ÷ pembagi × hari cuti kerja.</p>
+                    @error('leave_workdays') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
+                </div>
+            </div>
+
             <div class="mt-7 flex justify-end gap-3">
                 <a href="{{ route('settings.index') }}" class="rounded-lg border border-gray-300 px-5 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50">Kembali</a>
                 <button type="submit" class="rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-blue-700">Simpan Perubahan</button>

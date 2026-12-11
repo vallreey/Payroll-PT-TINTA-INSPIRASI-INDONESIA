@@ -51,6 +51,11 @@ class UserService
             'role' => $customRole ? 'karyawan' : $data['role'],
             'id_role' => $customRole?->id_role,
         ]);
+        if (array_key_exists('id_departemen', $data) && $target->employee) {
+            $target->employee->update([
+                'id_departemen' => $data['id_departemen'] ?: null,
+            ]);
+        }
     }
 
     /** Mengganti kata sandi dan memutus sesi lama (kecuali sesi yang sedang dipakai, bila akun sendiri). */

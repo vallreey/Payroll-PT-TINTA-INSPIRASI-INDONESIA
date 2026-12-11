@@ -54,6 +54,7 @@ class UserRole extends Model
         'slug',
         'permissions',
         'data_scope',
+        'attendance_special',
     ];
 
     protected function casts(): array
@@ -61,6 +62,7 @@ class UserRole extends Model
         return [
             'permissions' => 'array',
             'is_builtin' => 'boolean',
+            'attendance_special' => 'boolean',
         ];
     }
 

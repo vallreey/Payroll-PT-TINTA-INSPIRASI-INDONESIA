@@ -47,6 +47,14 @@
             <input id="periode" type="month" name="periode" value="{{ $periodValue }}" @change="$el.form.requestSubmit()"
                    class="h-10 w-full rounded border border-[#E2E8F0] bg-white px-3 text-sm font-medium text-[#1A1B23] focus:border-[#1D4ED8] focus:outline-none focus:ring-1 focus:ring-[#1D4ED8] sm:w-auto sm:text-xs">
         </form>
+        <a href="{{ route('payroll.export.xlsx', array_merge($query, ['periode' => $periodValue])) }}"
+           class="inline-flex h-10 w-full items-center justify-center gap-2 rounded border border-[#E2E8F0] bg-white px-4 text-sm font-semibold text-[#334155] hover:bg-slate-50 sm:w-auto sm:text-xs">
+            <x-icon name="download" size="size-4" /> Excel
+        </a>
+        <a href="{{ route('payroll.export.print', array_merge($query, ['periode' => $periodValue])) }}" target="_blank"
+           class="inline-flex h-10 w-full items-center justify-center gap-2 rounded border border-[#E2E8F0] bg-white px-4 text-sm font-semibold text-[#334155] hover:bg-slate-50 sm:w-auto sm:text-xs">
+            <x-icon name="printer" size="size-4" /> PDF
+        </a>
         @if ($canGenerate)
             <form method="POST" action="{{ route('payroll.generate') }}" class="w-full sm:w-auto"
                   onsubmit="return confirm('Buat/perbarui draft gaji periode {{ $periodLabel }}? Draft yang sudah ada dihitung ulang; yang sudah diajukan/dibayar tidak diubah.')">

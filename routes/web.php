@@ -82,6 +82,7 @@ Route::middleware(['auth', EnsureAccountIsActive::class])->group(function () {
     Route::put('/employees/{employee}', [EmployeeController::class, 'update'])->name('employees.update');
     Route::patch('/employees/{employee}/status', [EmployeeController::class, 'updateStatus'])->name('employees.status');
     Route::get('/employees/{employee}/ktp', [EmployeeController::class, 'ktp'])->name('employees.ktp');
+    Route::get('/employees/{employee}/documents/{document}', [EmployeeController::class, 'document'])->name('employees.document');
 
     // ---------- Tracking lokasi ----------
     Route::get('/tracking-lokasi', [LocationTrackingController::class, 'index'])->middleware('permission:tracking.view')->name('tracking.index');
@@ -156,6 +157,14 @@ Route::middleware(['auth', EnsureAccountIsActive::class])->group(function () {
 
     Route::put('/settings/absensi', [SettingsController::class, 'updateAttendance'])
         ->name('settings.attendance.update');
+    Route::get('/settings/dokumen-karyawan', [SettingsController::class, 'employeeDocuments'])
+        ->name('settings.employee-documents');
+    Route::put('/settings/dokumen-karyawan', [SettingsController::class, 'updateEmployeeDocuments'])
+        ->name('settings.employee-documents.update');
+    Route::get('/settings/absensi-khusus', [SettingsController::class, 'attendanceSpecial'])
+        ->name('settings.attendance-special');
+    Route::put('/settings/absensi-khusus', [SettingsController::class, 'updateAttendanceSpecial'])
+        ->name('settings.attendance-special.update');
 
     // Pengaturan Notifikasi
     Route::get('/settings/notifikasi', [SettingsController::class, 'notifications'])
@@ -214,6 +223,8 @@ Route::middleware(['auth', EnsureAccountIsActive::class])->group(function () {
     // ---------- Penggajian ----------
     // draft (HRD/Super Admin) -> klaim karyawan -> persetujuan atasan -> ditandai dibayar (PayrollService).
     Route::get('/payroll', [PayrollController::class, 'index'])->middleware('permission:payroll.view')->name('payroll.index');
+    Route::get('/payroll/export/xlsx', [PayrollController::class, 'exportExcel'])->middleware('permission:payroll.view')->name('payroll.export.xlsx');
+    Route::get('/payroll/export/print', [PayrollController::class, 'exportPrint'])->middleware('permission:payroll.view')->name('payroll.export.print');
     Route::get('/payroll/riwayat', [PayrollController::class, 'history'])->middleware('permission:payroll.view')->name('payroll.history');
     Route::post('/payroll/generate', [PayrollController::class, 'generate'])->middleware(['permission:payroll.generate', 'throttle:10,1'])->name('payroll.generate');
     Route::get('/payroll/{payroll}', [PayrollController::class, 'show'])->middleware('permission:payroll.view')->name('payroll.show');
