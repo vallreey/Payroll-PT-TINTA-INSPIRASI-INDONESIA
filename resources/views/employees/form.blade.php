@@ -13,6 +13,12 @@
     $select = $input.' appearance-none pr-9';
     $card = 'rounded-2xl bg-white p-5 shadow-card sm:p-6';
     $legend = 'text-base font-semibold text-gray-900';
+    $documentLabels = [
+        'lamaran' => 'Lamaran Kerja',
+        'jaminan_bpkb' => 'Jaminan BPKB',
+        'jaminan_ijazah' => 'Jaminan Ijazah',
+        'kk' => 'Kartu Keluarga (KK)',
+    ];
 @endphp
 
 <x-app-layout :title="$editing ? 'Ubah Karyawan' : 'Tambah Karyawan'">
@@ -198,7 +204,8 @@
                 <h2 id="sec-doc" class="{{ $legend }}">Dokumen</h2>
 
                 <div class="mt-5">
-                    <x-field name="dokumen_ktp" label="Scan KTP" hint="JPG, PNG, atau PDF, maksimal 4 MB. Disimpan privat.">
+                    @if (($employeeDocumentSettings['ktp']['enabled'] ?? true))
+                    <x-field name="dokumen_ktp" label="Scan KTP" :hint="'JPG, PNG, atau PDF, maksimal '.($employeeDocumentSettings['ktp']['max_mb'] ?? 4).' MB. Disimpan privat.'">
                         <input id="dokumen_ktp" name="dokumen_ktp" type="file" accept=".jpg,.jpeg,.png,.pdf,image/*,application/pdf"
                                class="block w-full text-sm text-gray-700 file:mr-3 file:rounded-lg file:border-0 file:bg-blue-50 file:px-4 file:py-2.5 file:text-sm file:font-medium file:text-blue-700 hover:file:bg-blue-100">
                     </x-field>
@@ -209,6 +216,29 @@
                             (mengunggah file baru akan menggantikannya).
                         </p>
                     @endif
+                    @endif
+
+                    <div class="mt-5 grid gap-4 md:grid-cols-2">
+                        @foreach ($documentLabels as $key => $label)
+                            @if (($employeeDocumentSettings[$key]['enabled'] ?? true))
+                                @php
+                                    $existingDocument = $employeeDocuments->get($label);
+                                    $documentHint = 'JPG, PNG, atau PDF, maksimal '.($employeeDocumentSettings[$key]['max_mb'] ?? 4).' MB.';
+                                @endphp
+                                <x-field :name="$key" :label="$label" :hint="$documentHint">
+                                    <input id="{{ $key }}" name="{{ $key }}" type="file" accept=".jpg,.jpeg,.png,.pdf,image/*,application/pdf"
+                                           class="block w-full text-sm text-gray-700 file:mr-3 file:rounded-lg file:border-0 file:bg-blue-50 file:px-4 file:py-2.5 file:text-sm file:font-medium file:text-blue-700 hover:file:bg-blue-100">
+                                </x-field>
+                                @if ($existingDocument)
+                                    <p class="-mt-3 text-xs text-gray-500">
+                                        Sudah ada berkas.
+                                        <a href="{{ route('employees.document', [$employee, $existingDocument]) }}" target="_blank" rel="noopener" class="text-blue-600 hover:underline">Lihat</a>
+                                        (mengunggah file baru akan menggantikannya).
+                                    </p>
+                                @endif
+                            @endif
+                        @endforeach
+                    </div>
                 </div>
             </section>
         @endcan

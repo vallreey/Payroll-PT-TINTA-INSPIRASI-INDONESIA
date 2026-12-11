@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Models\Employee;
+use App\Models\PengaturanAplikasi;
 use App\Models\User;
 use App\Models\UserRole;
 use Illuminate\Foundation\Http\FormRequest;
@@ -32,6 +33,13 @@ class EmployeeRequest extends FormRequest
     public function rules(): array
     {
         $target = $this->target();
+        $documentSettings = PengaturanAplikasi::getValue('employee_document_settings', [
+            'ktp' => ['enabled' => true, 'max_mb' => 4],
+            'lamaran' => ['enabled' => true, 'max_mb' => 4],
+            'jaminan_bpkb' => ['enabled' => true, 'max_mb' => 4],
+            'jaminan_ijazah' => ['enabled' => true, 'max_mb' => 4],
+            'kk' => ['enabled' => true, 'max_mb' => 4],
+        ]);
 
         $rules = [
             'nik' => ['required', 'string', 'max:20', 'regex:/^[A-Za-z0-9.\-\/]+$/',
@@ -52,8 +60,20 @@ class EmployeeRequest extends FormRequest
             'nama_bank' => ['nullable', 'string', 'max:100'],
             'no_rekening' => ['nullable', 'string', 'max:50', 'regex:/^[0-9\-\s]+$/'],
             'nama_pemilik_rekening' => ['nullable', 'string', 'max:150'],
-            'dokumen_ktp' => ['nullable', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:4096'],
         ];
+        $documentFields = [
+            'dokumen_ktp' => 'ktp',
+            'lamaran' => 'lamaran',
+            'jaminan_bpkb' => 'jaminan_bpkb',
+            'jaminan_ijazah' => 'jaminan_ijazah',
+            'kk' => 'kk',
+        ];
+        foreach ($documentFields as $field => $settingKey) {
+            $setting = (array) ($documentSettings[$settingKey] ?? ['enabled' => true, 'max_mb' => 4]);
+            if (($setting['enabled'] ?? true)) {
+                $rules[$field] = ['nullable', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:'.((int) ($setting['max_mb'] ?? 4) * 1024)];
+            }
+        }
 
         // Akun login hanya dibuat saat menambah karyawan baru
         if (! $target) {
@@ -85,7 +105,15 @@ class EmployeeRequest extends FormRequest
             'no_rekening.regex' => 'Nomor rekening hanya boleh berisi angka dan strip.',
             'tanggal_lahir.before' => 'Tanggal lahir harus sebelum hari ini.',
             'dokumen_ktp.mimes' => 'Scan KTP harus berformat JPG, PNG, atau PDF.',
-            'dokumen_ktp.max' => 'Ukuran scan KTP maksimal 4 MB.',
+            'dokumen_ktp.max' => 'Ukuran scan KTP melebihi batas yang dikonfigurasi.',
+            'lamaran.mimes' => 'Lamaran kerja harus berformat JPG, PNG, atau PDF.',
+            'lamaran.max' => 'Ukuran lamaran kerja melebihi batas yang dikonfigurasi.',
+            'jaminan_bpkb.mimes' => 'Jaminan BPKB harus berformat JPG, PNG, atau PDF.',
+            'jaminan_bpkb.max' => 'Ukuran jaminan BPKB melebihi batas yang dikonfigurasi.',
+            'jaminan_ijazah.mimes' => 'Jaminan ijazah harus berformat JPG, PNG, atau PDF.',
+            'jaminan_ijazah.max' => 'Ukuran jaminan ijazah melebihi batas yang dikonfigurasi.',
+            'kk.mimes' => 'Kartu Keluarga harus berformat JPG, PNG, atau PDF.',
+            'kk.max' => 'Ukuran Kartu Keluarga melebihi batas yang dikonfigurasi.',
         ];
     }
 
@@ -107,6 +135,11 @@ class EmployeeRequest extends FormRequest
 
                     if ($this->hasFile('dokumen_ktp')) {
                         $validator->errors()->add('dokumen_ktp', 'Anda tidak memiliki izin untuk mengubah dokumen sensitif.');
+                    }
+                    foreach (['lamaran', 'jaminan_bpkb', 'jaminan_ijazah', 'kk'] as $documentField) {
+                        if ($this->hasFile($documentField)) {
+                            $validator->errors()->add($documentField, 'Anda tidak memiliki izin untuk mengubah dokumen sensitif.');
+                        }
                     }
                 }
 

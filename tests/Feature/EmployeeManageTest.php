@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Employee;
 use App\Models\LeaveSetting;
+use App\Models\PengaturanAplikasi;
 use App\Models\User;
 use App\Models\UserRole;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -168,6 +169,42 @@ class EmployeeManageTest extends TestCase
         // Karyawan tanpa KTP -> 404
         $other = $this->makeEmployee('karyawan');
         $this->actingAs($hrd->user)->get(route('employees.ktp', $other))->assertNotFound();
+    }
+
+    public function test_configurable_employee_documents_can_be_uploaded_and_replaced(): void
+    {
+        $hrd = $this->makeEmployee('hrd');
+        PengaturanAplikasi::setValue('employee_document_settings', [
+            'ktp' => ['enabled' => true, 'max_mb' => 4],
+            'lamaran' => ['enabled' => true, 'max_mb' => 1],
+            'jaminan_bpkb' => ['enabled' => true, 'max_mb' => 2],
+            'jaminan_ijazah' => ['enabled' => true, 'max_mb' => 2],
+            'kk' => ['enabled' => true, 'max_mb' => 1],
+        ]);
+
+        $this->actingAs($hrd->user)->post(route('employees.store'), $this->payload([
+            'lamaran' => UploadedFile::fake()->create('lamaran.pdf', 100, 'application/pdf'),
+            'kk' => UploadedFile::fake()->create('kk.pdf', 100, 'application/pdf'),
+        ]))->assertSessionHasNoErrors();
+
+        $employee = Employee::where('nik', 'E-2026-001')->firstOrFail();
+        $this->assertDatabaseHas('tbl_dokumen_karyawan', [
+            'id_karyawan' => $employee->id_karyawan,
+            'jenis_dokumen' => 'Lamaran Kerja',
+        ]);
+        $this->assertDatabaseHas('tbl_dokumen_karyawan', [
+            'id_karyawan' => $employee->id_karyawan,
+            'jenis_dokumen' => 'Kartu Keluarga',
+        ]);
+
+        $this->actingAs($hrd->user)->put(route('employees.update', $employee), [
+            'nama_lengkap' => $employee->nama_lengkap,
+            'nik' => $employee->nik,
+            'status_kepegawaian' => 'tetap',
+            'lamaran' => UploadedFile::fake()->create('lamaran-baru.pdf', 100, 'application/pdf'),
+        ])->assertSessionHasNoErrors();
+
+        $this->assertCount(2, $employee->fresh()->documents);
     }
 
     public function test_update_changes_data_replaces_ktp_and_never_touches_account_or_role(): void

@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Exceptions\AccountException;
+use App\Models\Department;
 use App\Models\User;
 use App\Services\UserService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -183,6 +184,26 @@ class UserManagementTest extends TestCase
         $this->actingAs($admin)->put(route('users.update', $target), ['role' => 'supervisor', 'email' => $other->email])->assertSessionHasErrors('email');
         // email sendiri boleh dipakai ulang
         $this->actingAs($admin)->put(route('users.update', $target), ['role' => 'supervisor', 'email' => 'baru@example.com'])->assertSessionHasNoErrors();
+    }
+
+    public function test_edit_account_can_change_role_and_division_directly(): void
+    {
+        $admin = $this->admin();
+        $department = Department::query()->create(['nama_departemen' => 'Gudang']);
+        $target = $this->makeEmployee('karyawan');
+
+        $this->actingAs($admin)
+            ->put(route('users.update', $target->user), [
+                'role' => 'supervisor',
+                'email' => 'gudang@example.com',
+                'username' => 'gudang',
+                'id_departemen' => $department->id_departemen,
+            ])
+            ->assertRedirect(route('users.index'))
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame('supervisor', $target->user->fresh()->assignedRoleSlug());
+        $this->assertSame($department->id_departemen, $target->fresh()->id_departemen);
     }
 
     public function test_own_role_cannot_be_changed_but_another_admin_can_be_demoted(): void

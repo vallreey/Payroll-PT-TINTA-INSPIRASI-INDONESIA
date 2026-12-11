@@ -1,6 +1,7 @@
 @php
     $time = fn (?string $t) => $t ? substr(str_replace(':', '.', $t), 0, 5) : '-';
     $isOut = $mode === 'keluar';
+    $isSpecial = $mode === 'khusus';
     $stateLabels = ['pending' => ['Menunggu persetujuan', 'text-amber-600'], 'approved' => ['Disetujui', 'text-green-600'], 'rejected' => ['Ditolak', 'text-red-600']];
 @endphp
 
@@ -45,6 +46,25 @@
             {{-- Status hari ini --}}
             <section class="rounded-2xl bg-white p-5 shadow-card" aria-labelledby="today-heading">
                 <h2 id="today-heading" class="text-sm font-semibold text-gray-900">Absensi hari ini</h2>
+                @if ($isSpecial)
+                    @if ($todayRecords->isEmpty())
+                        <p class="mt-3 text-xs text-gray-500">Belum ada absensi lokasi tujuan hari ini.</p>
+                    @else
+                        <div class="mt-3 space-y-2">
+                            @foreach ($todayRecords as $record)
+                                <div class="flex items-center justify-between rounded-lg border border-gray-100 px-3 py-2">
+                                    <div>
+                                        <p class="text-sm font-medium text-gray-800">{{ $record->nama_lokasi ?: 'Lokasi tujuan' }}</p>
+                                        <p class="text-xs text-gray-500">{{ $time($record->jam_masuk) }}</p>
+                                    </div>
+                                    <span class="text-xs {{ $record->status_persetujuan === 'approved' ? 'text-green-600' : 'text-amber-600' }}">
+                                        {{ $record->status_persetujuan === 'approved' ? 'Disetujui' : 'Menunggu' }}
+                                    </span>
+                                </div>
+                            @endforeach
+                        </div>
+                    @endif
+                @else
                 <dl class="mt-4 grid grid-cols-2 gap-4">
                     <div>
                         <dt class="text-xs text-gray-500">Check-in</dt>
@@ -67,6 +87,7 @@
                 @unless ($isWorkingDay)
                     <p class="mt-4 rounded-lg bg-gray-50 px-3 py-2 text-xs text-gray-600">Hari ini bukan hari kerja.</p>
                 @endunless
+                @endif
             </section>
 
             @if ($mode === 'selesai')
@@ -89,6 +110,22 @@
                     @csrf
                     <input type="hidden" name="latitude" :value="lat">
                     <input type="hidden" name="longitude" :value="lng">
+
+                    @if ($isSpecial)
+                        <section class="rounded-2xl bg-white p-5 shadow-card">
+                            <label for="assignment_id" class="block text-sm font-semibold text-gray-900">Lokasi tujuan</label>
+                            @if ($assignments->isEmpty())
+                                <p class="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-700">Belum ada lokasi tujuan yang ditugaskan untuk Anda.</p>
+                            @else
+                                <select id="assignment_id" name="assignment_id" required class="mt-3 h-11 w-full rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-800">
+                                    <option value="">Pilih lokasi tujuan</option>
+                                    @foreach ($assignments as $assignment)
+                                        <option value="{{ $assignment->id_tujuan }}">{{ $assignment->nama_lokasi }}</option>
+                                    @endforeach
+                                </select>
+                            @endif
+                        </section>
+                    @endif
 
                     {{-- Langkah 1: lokasi --}}
                     <section class="rounded-2xl bg-white p-5 shadow-card" aria-labelledby="loc-heading">

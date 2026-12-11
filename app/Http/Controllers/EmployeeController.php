@@ -5,7 +5,9 @@ namespace App\Http\Controllers;
 use App\Http\Requests\EmployeeRequest;
 use App\Models\Department;
 use App\Models\Employee;
+use App\Models\EmployeeDocument;
 use App\Models\LeaveSetting;
+use App\Models\PengaturanAplikasi;
 use App\Models\User;
 use App\Models\UserRole;
 use App\Services\EmployeeService;
@@ -15,6 +17,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -63,7 +66,12 @@ class EmployeeController extends Controller
         // Peran akun: hanya Super Admin yang boleh memilih; selain itu selalu "karyawan"
         $data['role'] = Gate::allows('chooseRole', Employee::class) ? ($data['role'] ?? 'karyawan') : 'karyawan';
 
-        $employee = $this->employees->create($request->user(), $data, $request->file('dokumen_ktp'));
+        $employee = $this->employees->create(
+            $request->user(),
+            $data,
+            $request->file('dokumen_ktp'),
+            $this->documentFiles($request),
+        );
 
         return redirect()->route('employees.show', $employee)->with('status', 'Karyawan berhasil ditambahkan.');
     }
@@ -72,7 +80,7 @@ class EmployeeController extends Controller
     {
         Gate::authorize('view', $employee);
 
-        $employee->load(['user', 'department', 'supervisor']);
+        $employee->load(['user', 'department', 'supervisor', 'documents']);
 
         return view('employees.show', [
             'employee' => $employee,
@@ -96,7 +104,12 @@ class EmployeeController extends Controller
 
     public function update(EmployeeRequest $request, Employee $employee): RedirectResponse
     {
-        $this->employees->update($employee, $request->validated(), $request->file('dokumen_ktp'));
+        $this->employees->update(
+            $employee,
+            $request->validated(),
+            $request->file('dokumen_ktp'),
+            $this->documentFiles($request),
+        );
 
         return redirect()->route('employees.show', $employee)->with('status', 'Data karyawan diperbarui.');
     }
@@ -120,6 +133,19 @@ class EmployeeController extends Controller
         abort_if(! $employee->dokumen_ktp || ! Storage::disk('local')->exists($employee->dokumen_ktp), 404);
 
         return Storage::disk('local')->response($employee->dokumen_ktp, null, [
+            'Cache-Control' => 'private, no-store',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
+    }
+
+    public function document(Request $request, Employee $employee, EmployeeDocument $document)
+    {
+        Gate::authorize('view', $employee);
+        abort_unless($request->user()->can('viewSensitive', Employee::class), 403);
+        abort_unless((int) $document->id_karyawan === (int) $employee->id_karyawan, 404);
+        abort_if(! Storage::disk('local')->exists($document->path_file), 404);
+
+        return Storage::disk('local')->response($document->path_file, null, [
             'Cache-Control' => 'private, no-store',
             'X-Content-Type-Options' => 'nosniff',
         ]);
@@ -156,6 +182,19 @@ class EmployeeController extends Controller
 
     // ---------------------------------------------------------------------
 
+    /** @return array<string, UploadedFile> */
+    private function documentFiles(Request $request): array
+    {
+        $files = [];
+        foreach (['lamaran', 'jaminan_bpkb', 'jaminan_ijazah', 'kk'] as $key) {
+            if ($request->hasFile($key)) {
+                $files[$key] = $request->file($key);
+            }
+        }
+
+        return $files;
+    }
+
     // Data untuk form tambah/ubah: pilihan divisi dan atasan
     private function formData(?Employee $employee): array
     {
@@ -168,6 +207,14 @@ class EmployeeController extends Controller
 
         return [
             'employee' => $employee,
+            'employeeDocuments' => $employee?->documents()->get()->keyBy('jenis_dokumen') ?? collect(),
+            'employeeDocumentSettings' => PengaturanAplikasi::getValue('employee_document_settings', [
+                'ktp' => ['enabled' => true, 'max_mb' => 4],
+                'lamaran' => ['enabled' => true, 'max_mb' => 4],
+                'jaminan_bpkb' => ['enabled' => true, 'max_mb' => 4],
+                'jaminan_ijazah' => ['enabled' => true, 'max_mb' => 4],
+                'kk' => ['enabled' => true, 'max_mb' => 4],
+            ]),
             'departments' => Department::query()->orderBy('nama_departemen')->get(['id_departemen', 'nama_departemen']),
             'supervisors' => $supervisors,
             'canChooseRole' => Gate::allows('chooseRole', Employee::class),

@@ -16,6 +16,8 @@ class Attendance extends Model
 
     protected $fillable = [
         'id_karyawan',
+        'id_tujuan',
+        'nama_lokasi',
         'tanggal',
         'jam_masuk',
         'jam_keluar',

@@ -9,7 +9,7 @@
     ];
     $e = $payroll->employee;
     $earnings = [['Gaji pokok', $payroll->gaji_pokok], ['Tunjangan', $payroll->tunjangan]];
-    $deductions = [['Potongan absensi', $payroll->potongan_absensi], ['PPh21', $payroll->pph21], ['BPJS Ketenagakerjaan', $payroll->bpjs_tk], ['BPJS Kesehatan', $payroll->bpjs_kes]];
+    $deductions = [['Potongan cuti & absensi', $payroll->potongan_absensi], ['PPh21', $payroll->pph21], ['BPJS Ketenagakerjaan', $payroll->bpjs_tk], ['BPJS Kesehatan', $payroll->bpjs_kes]];
 @endphp
 
 <x-app-layout title="Slip Gaji">

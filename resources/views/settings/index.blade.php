@@ -35,6 +35,24 @@
                 <p class="mt-2 text-sm text-gray-500">Atur jam masuk, toleransi keterlambatan, jam pulang, dan hari kerja.</p>
                 <span class="mt-5 inline-flex items-center gap-2 text-sm font-medium text-blue-600">Atur jam kerja <x-icon name="arrow-right" size="size-4" /></span>
             </a>
+
+            <a href="{{ route('settings.attendance-special') }}" class="rounded-xl border border-gray-200 bg-white p-6 shadow-sm transition hover:border-blue-400 hover:shadow-md">
+                <div class="mb-4 flex size-12 items-center justify-center rounded-xl bg-cyan-50 text-cyan-600">
+                    <x-icon name="map-pin" size="size-6" />
+                </div>
+                <h2 class="font-semibold text-gray-900">Absensi Khusus</h2>
+                <p class="mt-2 text-sm text-gray-500">Pilih role yang dapat absen di beberapa titik lokasi tujuan pada hari yang sama.</p>
+                <span class="mt-5 inline-flex items-center gap-2 text-sm font-medium text-blue-600">Atur role absensi <x-icon name="arrow-right" size="size-4" /></span>
+            </a>
+
+            <a href="{{ route('settings.employee-documents') }}" class="rounded-xl border border-gray-200 bg-white p-6 shadow-sm transition hover:border-blue-400 hover:shadow-md">
+                <div class="mb-4 flex size-12 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
+                    <x-icon name="document" size="size-6" />
+                </div>
+                <h2 class="font-semibold text-gray-900">Dokumen Karyawan</h2>
+                <p class="mt-2 text-sm text-gray-500">Aktifkan KTP, lamaran kerja, jaminan, dan KK serta atur ukuran maksimum.</p>
+                <span class="mt-5 inline-flex items-center gap-2 text-sm font-medium text-blue-600">Atur dokumen <x-icon name="arrow-right" size="size-4" /></span>
+            </a>
             
             <a href="{{ route('settings.holidays') }}" class="rounded-xl border border-gray-200 bg-white p-6 shadow-sm transition hover:border-blue-400 hover:shadow-md">
                 <div class="mb-4 flex size-12 items-center justify-center rounded-xl bg-red-50 text-red-600">

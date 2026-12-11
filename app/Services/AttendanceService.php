@@ -5,10 +5,12 @@ namespace App\Services;
 use App\Exceptions\AttendanceException;
 use App\Models\Attendance;
 use App\Models\Employee;
+use App\Models\LocationAssignment;
 use App\Support\WorkCalendar;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Throwable;
@@ -39,6 +41,18 @@ class AttendanceService
             ->where('id_karyawan', $employee->id_karyawan)
             ->where('tanggal', $now->toDateString())
             ->first();
+    }
+
+    public function todayRecords(Employee $employee, ?CarbonImmutable $now = null): Collection
+    {
+        $now ??= CarbonImmutable::now();
+
+        return Attendance::query()
+            ->where('id_karyawan', $employee->id_karyawan)
+            ->where('tanggal', $now->toDateString())
+            ->orderBy('jam_masuk')
+            ->orderBy('id_absensi')
+            ->get();
     }
 
     /** 'hadir' bila check-in masih dalam toleransi, 'terlambat' bila melewati batasnya. */
@@ -95,6 +109,78 @@ class AttendanceService
             // Dua permintaan bersamaan (mis. tombol ditekan dua kali): yang kedua ditolak.
             Storage::disk(self::DISK)->delete($path);
             throw new AttendanceException('Absensi hari ini sudah tercatat.');
+        } catch (Throwable $e) {
+            Storage::disk(self::DISK)->delete($path);
+            throw $e;
+        }
+
+        if (! $approvedOnTime) {
+            $this->notifyApprovers($employee, $attendance);
+        }
+
+        return $attendance;
+    }
+
+    public function checkInSpecial(
+        Employee $employee,
+        UploadedFile $photo,
+        float $latitude,
+        float $longitude,
+        int $assignmentId,
+    ): Attendance {
+        $this->assertCanRecord($employee);
+
+        $assignment = LocationAssignment::query()
+            ->whereKey($assignmentId)
+            ->where('id_karyawan', $employee->id_karyawan)
+            ->first();
+
+        if (! $assignment) {
+            throw new AttendanceException('Lokasi tujuan tidak valid atau bukan penugasan Anda.');
+        }
+
+        $now = CarbonImmutable::now();
+        if (! WorkCalendar::isPayableWorkingDay($now)) {
+            throw new AttendanceException('Hari ini bukan hari kerja. Anda tidak dapat melakukan absensi.');
+        }
+
+        $earlyCutoff = WorkCalendar::earlyCutoff($now);
+        if ($now->lessThan($earlyCutoff)) {
+            throw new AttendanceException(
+                'Absensi belum dibuka. Anda dapat mulai absen pukul '.$earlyCutoff->format('H:i').'.'
+            );
+        }
+
+        $existing = Attendance::query()
+            ->where('id_karyawan', $employee->id_karyawan)
+            ->where('tanggal', $now->toDateString())
+            ->where('id_tujuan', $assignment->id_tujuan)
+            ->first();
+
+        if ($existing) {
+            throw new AttendanceException(
+                'Absensi di '.$assignment->nama_lokasi.' sudah tercatat hari ini pukul '.substr($existing->jam_masuk, 0, 5).'.'
+            );
+        }
+
+        $path = $this->storePhoto($photo, $now);
+        $status = $this->statusFor($now);
+        $approvedOnTime = $status === 'hadir';
+
+        try {
+            $attendance = DB::transaction(fn () => Attendance::create([
+                'id_karyawan' => $employee->id_karyawan,
+                'id_tujuan' => $assignment->id_tujuan,
+                'nama_lokasi' => $assignment->nama_lokasi,
+                'tanggal' => $now->toDateString(),
+                'jam_masuk' => $now->format('H:i:s'),
+                'foto_masuk' => $path,
+                'lat_masuk' => $latitude,
+                'long_masuk' => $longitude,
+                'status' => $status,
+                'status_persetujuan' => $approvedOnTime ? 'approved' : 'pending',
+                'approved_at' => $approvedOnTime ? $now : null,
+            ]));
         } catch (Throwable $e) {
             Storage::disk(self::DISK)->delete($path);
             throw $e;
