@@ -35,4 +35,15 @@ return [
         ],
     ],
 
+    'location' => [
+        'tile_url' => env('LOCATION_MAP_TILE_URL', 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png'),
+        'tile_attribution' => env('LOCATION_MAP_ATTRIBUTION', '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'),
+        'geocoding_url' => env('LOCATION_GEOCODING_URL', 'https://nominatim.openstreetmap.org'),
+        'routing_url' => env('LOCATION_ROUTING_URL', 'https://router.project-osrm.org'),
+        'user_agent' => env(
+            'LOCATION_SERVICE_USER_AGENT',
+            env('APP_NAME', 'Payroll System').'/1.0 ('.env('APP_URL', 'http://localhost').')',
+        ),
+    ],
+
 ];
