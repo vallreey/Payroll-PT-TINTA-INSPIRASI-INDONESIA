@@ -131,6 +131,9 @@ Route::middleware(['auth', EnsureAccountIsActive::class])->group(function () {
     Route::patch('/users/struktur/{employee}', [UserStructureController::class, 'update'])->name('users.structure.update');
 
     // Profil Saya
+    Route::get('/profile/photo', [ProfileController::class, 'photo'])
+        ->name('profile.photo');
+
     Route::get('/profile', [ProfileController::class, 'edit'])
         ->name('profile.edit');
 

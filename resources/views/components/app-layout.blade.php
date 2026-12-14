@@ -2,7 +2,7 @@
 @php
     $user = auth()->user();
     $userPhoto = $user->foto_profil
-        ? asset('storage/'.ltrim($user->foto_profil, '/'))
+        ? route('profile.photo')
         : $user->employee?->photo_url;
 
     // 'route' = nama route. Menu yang route-nya belum dibuat tampil nonaktif,

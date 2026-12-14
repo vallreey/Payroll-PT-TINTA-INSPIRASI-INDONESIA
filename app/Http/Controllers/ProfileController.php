@@ -9,6 +9,7 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
 use Illuminate\View\View;
 use RuntimeException;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ProfileController extends Controller
 {
@@ -17,6 +18,22 @@ class ProfileController extends Controller
         $user = $request->user()->load('employee.department', 'employee.supervisor');
 
         return view('profile.edit', compact('user'));
+    }
+
+    public function photo(Request $request): StreamedResponse
+    {
+        $path = $request->user()->foto_profil;
+
+        abort_unless(
+            is_string($path)
+                && preg_match('/\Aprofile\/[A-Za-z0-9._-]+\.(?:jpe?g|png|webp)\z/i', $path) === 1
+                && Storage::disk('public')->exists($path),
+            404
+        );
+
+        return Storage::disk('public')->response($path, null, [
+            'Cache-Control' => 'private, no-store',
+        ]);
     }
 
     // Memperbarui informasi profil

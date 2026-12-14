@@ -38,6 +38,31 @@ class ProfilePhotoTest extends TestCase
         $this->assertStringStartsWith('profile/', $savedPhoto);
         Storage::disk('public')->assertExists($savedPhoto);
         Storage::disk('public')->assertMissing('profile/old-photo.jpg');
+
+        $this->actingAs($user->fresh())
+            ->get(route('profile.photo'))
+            ->assertOk()
+            ->assertHeader('content-type', 'image/jpeg')
+            ->assertHeader('cache-control', 'no-store, private');
+
+        $this->get(route('profile.edit'))
+            ->assertOk()
+            ->assertSee('src="'.route('profile.photo').'"', false);
+    }
+
+    public function test_profile_photo_route_does_not_expose_files_outside_profile_directory(): void
+    {
+        Storage::fake('public');
+        Storage::disk('public')->put('documents/private.jpg', 'private');
+
+        $user = User::factory()->approved()->create([
+            'role' => 'super_admin',
+            'foto_profil' => 'documents/private.jpg',
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('profile.photo'))
+            ->assertNotFound();
     }
 
     public function test_invalid_profile_photo_does_not_replace_the_saved_photo(): void
