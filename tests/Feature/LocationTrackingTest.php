@@ -315,6 +315,12 @@ class LocationTrackingTest extends TestCase
         $this->assertArrayNotHasKey('isSimulated', $response->json('points.0'));
 
         $this->actingAs($hrd->user)
+            ->getJson(route('tracking.history', $employee))
+            ->assertOk()
+            ->assertJsonPath('date', '2026-11-05')
+            ->assertJsonPath('total', 2);
+
+        $this->actingAs($hrd->user)
             ->getJson(route('tracking.history', ['employee' => $employee, 'date' => '2026-02-31']))
             ->assertUnprocessable()
             ->assertJsonValidationErrors('date');

@@ -241,7 +241,7 @@
                         <select id="journey-year" class="rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs text-gray-700 focus:border-blue-500 focus:outline-none"></select>
                     </div>
                     <button id="journey-today" type="button" class="rounded-lg border border-blue-100 px-3 py-2 text-xs font-medium text-blue-700 hover:bg-blue-50">Hari ini</button>
-                    <p id="history-status" class="ml-auto self-center text-[10px] text-gray-500" aria-live="polite">Pilih tanggal untuk memuat riwayat.</p>
+                    <p id="history-status" class="ml-auto self-center text-[10px] text-gray-500" aria-live="polite">Riwayat terbaru akan dimuat otomatis.</p>
                 </div>
 
                 <div class="grid items-start gap-4 lg:grid-cols-[minmax(0,1.55fr)_minmax(280px,.8fr)]">

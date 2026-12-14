@@ -96,7 +96,12 @@ class LocationTrackingController extends Controller
         $validated = $request->validate([
             'date' => ['nullable', 'date_format:Y-m-d'],
         ]);
-        $date = $validated['date'] ?? now()->toDateString();
+        $date = $validated['date'] ?? LocationTracking::query()
+            ->where('id_karyawan', $employee->id_karyawan)
+            ->orderByDesc('tanggal')
+            ->orderByDesc('waktu')
+            ->value('tanggal')
+            ?? now()->toDateString();
         $query = LocationTracking::query()
             ->where('id_karyawan', $employee->id_karyawan)
             ->whereDate('tanggal', $date)

@@ -539,6 +539,7 @@ if (config && root) {
     let currentJourney = { points: [], visits: [], events: [], assignments: [], date: null, truncated: false }
     let selectedJourneyPoint = null
     let journeyRequestId = 0
+    let journeyDateSelected = false
     let pendingDestinationMoveId = null
     const geocodeCache = new Map()
 
@@ -931,6 +932,16 @@ if (config && root) {
         elements.journeyYear.value = String(currentYear)
     }
 
+    const setJourneyDate = (date) => {
+        const [year, month, day] = date.split('-').map(Number)
+        if (![...elements.journeyYear.options].some((option) => Number(option.value) === year)) {
+            elements.journeyYear.add(new Option(String(year), String(year)))
+        }
+        elements.journeyYear.value = String(year)
+        elements.journeyMonth.value = String(month)
+        elements.journeyDay.value = String(day)
+    }
+
     const clampJourneyDay = () => {
         const daysInMonth = new Date(
             Number(elements.journeyYear.value),
@@ -943,6 +954,7 @@ if (config && root) {
     }
 
     const changeJourneyDate = () => {
+        journeyDateSelected = true
         clampJourneyDay()
         loadHistory()
     }
@@ -1120,10 +1132,13 @@ if (config && root) {
         }
         MapController.setJourney([], [], null, [])
         elements.historyStatus.textContent = 'Memuat riwayat lokasi…'
-        const params = new URLSearchParams({ date: selectedDate() })
+        const params = new URLSearchParams()
+        if (journeyDateSelected) params.set('date', selectedDate())
+        const query = params.toString()
         try {
-            const response = await request(`${config.routes.historyPrefix}${employee.id}/history?${params}`)
+            const response = await request(`${config.routes.historyPrefix}${employee.id}/history${query ? `?${query}` : ''}`)
             if (requestId !== journeyRequestId) return
+            setJourneyDate(response.date)
             renderJourney(response.points, response.date, response.truncated, response.assignments ?? [])
             if (fitRoute && (response.points.length || response.assignments?.length)) {
                 window.requestAnimationFrame(() => {
@@ -1495,6 +1510,7 @@ if (config && root) {
     elements.journeyYear.addEventListener('change', changeJourneyDate)
     document.getElementById('journey-today').addEventListener('click', () => {
         const today = new Date()
+        journeyDateSelected = true
         elements.journeyDay.value = String(today.getDate())
         elements.journeyMonth.value = String(today.getMonth() + 1)
         elements.journeyYear.value = String(today.getFullYear())
