@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Employee;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -22,8 +23,16 @@ class ProfileController extends Controller
 
     public function photo(Request $request): StreamedResponse
     {
-        $path = $request->user()->foto_profil;
+        return $this->profilePhotoResponse($request->user()->foto_profil, 'private, no-store');
+    }
 
+    public function employeePhoto(Employee $employee): StreamedResponse
+    {
+        return $this->profilePhotoResponse($employee->user?->foto_profil, 'private, max-age=300');
+    }
+
+    private function profilePhotoResponse(?string $path, string $cacheControl): StreamedResponse
+    {
         abort_unless(
             is_string($path)
                 && preg_match('/\Aprofile\/[A-Za-z0-9._-]+\.(?:jpe?g|png|webp)\z/i', $path) === 1
@@ -32,7 +41,8 @@ class ProfileController extends Controller
         );
 
         return Storage::disk('public')->response($path, null, [
-            'Cache-Control' => 'private, no-store',
+            'Cache-Control' => $cacheControl,
+            'X-Content-Type-Options' => 'nosniff',
         ]);
     }
 

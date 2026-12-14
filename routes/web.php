@@ -77,6 +77,8 @@ Route::middleware(['auth', EnsureAccountIsActive::class])->group(function () {
     Route::get('/employees/export/print', [EmployeeController::class, 'exportPrint'])->name('employees.export.print');
     Route::get('/employees/create', [EmployeeController::class, 'create'])->name('employees.create');
     Route::post('/employees', [EmployeeController::class, 'store'])->name('employees.store');
+    Route::get('/employees/{employee}/photo', [ProfileController::class, 'employeePhoto'])
+        ->whereNumber('employee')->name('employees.photo');
     Route::get('/employees/{employee}', [EmployeeController::class, 'show'])->name('employees.show');
     Route::get('/employees/{employee}/edit', [EmployeeController::class, 'edit'])->name('employees.edit');
     Route::put('/employees/{employee}', [EmployeeController::class, 'update'])->name('employees.update');

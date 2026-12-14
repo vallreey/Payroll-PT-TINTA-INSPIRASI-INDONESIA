@@ -173,13 +173,15 @@ class Employee extends Model
 
     // ================= Accessor =================
 
-    // URL foto profil (tbl_pengguna.foto_profil, disk public; jalankan `php artisan storage:link`).
+    // URL foto profil disajikan lewat Laravel agar tidak bergantung pada storage symlink server.
     protected function photoUrl(): Attribute
     {
         return Attribute::get(function () {
             $path = $this->user?->foto_profil;
 
-            return $path ? asset('storage/'.ltrim($path, '/')) : null;
+            return $path
+                ? route('employees.photo', ['employee' => $this->getKey()], false).'?v='.substr(hash('sha256', $path), 0, 12)
+                : null;
         });
     }
 }

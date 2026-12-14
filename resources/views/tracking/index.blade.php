@@ -142,8 +142,9 @@
                     @else
                         <div class="flex flex-wrap items-center gap-3 rounded-xl border border-[#DBEAFE] bg-[#EFF6FF] p-3">
                             <span class="size-2.5 rounded-full bg-[#2563EB]"></span>
-                            <p id="tracking-consent" class="flex-1 text-xs text-[#1E40AF]">Berbagi lokasi hanya berjalan jika Anda mengaktifkannya dan memberikan izin GPS.</p>
+                            <p id="tracking-consent" class="min-w-0 flex-1 text-xs text-[#1E40AF]">Tracking berjalan selama halaman aktif. Layar yang dijaga tetap aktif dapat menguras baterai; browser dapat membatasi GPS saat aplikasi ditutup.</p>
                             <button id="toggle-tracking" type="button" class="min-h-10 rounded-lg bg-[#1D4ED8] px-4 py-2 text-xs font-semibold text-white hover:bg-blue-800">Mulai berbagi lokasi</button>
+                            <button id="install-app" type="button" hidden class="min-h-10 rounded-lg border border-[#BFDBFE] bg-white px-4 py-2 text-xs font-semibold text-[#1D4ED8] hover:bg-blue-50">Pasang aplikasi</button>
                         </div>
                     @endif
                 </div>
@@ -216,6 +217,17 @@
             </section>
         </section>
     </div>
+
+    <dialog id="install-help-dialog" class="m-auto w-[min(92vw,28rem)] rounded-xl p-0 shadow-xl backdrop:bg-slate-900/50">
+        <div class="space-y-3 p-5">
+            <h2 class="font-display text-base font-semibold text-[#1A1B23]">Pasang aplikasi untuk akses lebih cepat</h2>
+            <p id="install-help-message" class="text-sm leading-relaxed text-[#434655]"></p>
+            <p class="text-xs leading-relaxed text-[#64748B]">Pemasangan membuat aplikasi tampil seperti aplikasi tersendiri, tetapi tidak dapat menjamin GPS tetap berjalan setelah aplikasi ditutup atau dihentikan sistem.</p>
+            <div class="flex justify-end">
+                <button id="close-install-help" type="button" class="min-h-10 rounded-lg bg-[#1D4ED8] px-4 text-xs font-semibold text-white hover:bg-blue-800">Mengerti</button>
+            </div>
+        </div>
+    </dialog>
 
     <div id="journey-dialog" class="fixed inset-0 z-[1100] hidden items-center justify-center bg-slate-900/50 p-3 sm:p-6" role="dialog" aria-modal="true" aria-labelledby="journey-dialog-title">
         <section class="flex max-h-[95vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
