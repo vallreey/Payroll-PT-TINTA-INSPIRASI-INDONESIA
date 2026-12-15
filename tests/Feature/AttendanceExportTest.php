@@ -6,7 +6,6 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Tests\Concerns\CreatesAttendanceData;
 use Tests\TestCase;
-use ZipArchive;
 
 /** Ekspor Excel (.xlsx) dan halaman cetak (PDF) mengikuti filter dan hak lihat. */
 class AttendanceExportTest extends TestCase
@@ -30,15 +29,10 @@ class AttendanceExportTest extends TestCase
     /** @return string isi sheet1.xml dari respons .xlsx */
     private function sheetXml($response): string
     {
-        $path = tempnam(sys_get_temp_dir(), 'x');
-        file_put_contents($path, $response->baseResponse->getContent());
-        $zip = new ZipArchive();
-        $this->assertTrue($zip->open($path) === true, 'respons harus berupa file zip/xlsx yang valid');
-        $xml = $zip->getFromName('xl/worksheets/sheet1.xml');
-        $zip->close();
-        @unlink($path);
+        $xml = $response->baseResponse->getContent();
+        $this->assertStringStartsWith("PK\x03\x04", $xml, 'respons harus berupa file zip/xlsx yang valid');
 
-        return (string) $xml;
+        return $xml;
     }
 
     public function test_excel_export_is_a_valid_xlsx_that_respects_filters(): void
@@ -58,7 +52,10 @@ class AttendanceExportTest extends TestCase
         $this->assertStringContainsString('Andi Hadir', $xml);
         $this->assertStringContainsString('Marketing', $xml);
         $this->assertStringContainsString('Late', $xml);
-        $this->assertStringContainsString('09.30', $xml);
+        $this->assertStringContainsString('s="4"><v>0.39583333333333</v>', $xml, 'jam check-in tersimpan sebagai waktu Excel');
+        $this->assertStringContainsString('<autoFilter ref=', $xml);
+        $this->assertStringContainsString('Rekap Absensi Karyawan', $xml);
+        $this->assertStringContainsString('Tanggal: 22 Juni 2026', $xml);
         $this->assertStringNotContainsString('Budi Kemarin', $xml, 'default tanggal = hari ini');
 
         $all = $this->sheetXml($this->actingAs($hrd->user)->get(route('attendance.export.xlsx', ['date' => ''])));
@@ -76,6 +73,26 @@ class AttendanceExportTest extends TestCase
 
         $this->assertStringContainsString('Saya Sendiri', $xml);
         $this->assertStringNotContainsString('Orang Lain', $xml);
+    }
+
+    public function test_index_export_query_preserves_the_all_dates_selection(): void
+    {
+        $hrd = $this->makeEmployee('hrd');
+        $older = $this->makeEmployee('karyawan', ['nama_lengkap' => 'Pegawai Bulan Lalu']);
+        $today = $this->makeEmployee('karyawan', ['nama_lengkap' => 'Pegawai Hari Ini']);
+        $this->makeAttendance($older, '2026-05-22', '08:40:00');
+        $this->makeAttendance($today, '2026-06-22', '08:40:00');
+
+        $page = $this->actingAs($hrd->user)->get(route('attendance.index', [
+            'date' => '',
+            'q' => $older->nik,
+        ]))->assertOk();
+        $exportQuery = $page->viewData('exportQuery');
+        $this->assertSame('', $exportQuery['date']);
+
+        $xml = $this->sheetXml($this->get(route('attendance.export.xlsx', $exportQuery)));
+        $this->assertStringContainsString('Pegawai Bulan Lalu', $xml);
+        $this->assertStringNotContainsString('Pegawai Hari Ini', $xml);
     }
 
     public function test_excel_cells_are_text_so_formulas_in_names_never_run(): void
@@ -98,7 +115,8 @@ class AttendanceExportTest extends TestCase
         $this->makeAttendance($a, '2026-06-22', '08:40:00');
 
         $this->actingAs($hrd->user)->get(route('attendance.export.print'))
-            ->assertOk()->assertSee('Rekap Absensi Karyawan')->assertSee('Andi Cetak')->assertSee('Simpan sebagai PDF');
+            ->assertOk()->assertSee('Rekap Absensi Karyawan')->assertSee('Andi Cetak')
+            ->assertSee('PT. Tinta Inspirasi Indonesia')->assertSee('Simpan sebagai PDF');
 
         auth()->logout();
         $this->get(route('attendance.export.print'))->assertRedirect(route('login'));

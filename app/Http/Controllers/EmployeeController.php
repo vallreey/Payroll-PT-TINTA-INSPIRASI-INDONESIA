@@ -7,11 +7,11 @@ use App\Models\Department;
 use App\Models\Employee;
 use App\Models\EmployeeDocument;
 use App\Models\LeaveSetting;
-use App\Models\PengaturanAplikasi;
 use App\Models\User;
 use App\Models\UserRole;
 use App\Services\EmployeeService;
-use App\Support\SimpleXlsx;
+use App\Support\EmployeeDocumentTypes;
+use App\Support\ExportMetadata;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -81,6 +81,11 @@ class EmployeeController extends Controller
         Gate::authorize('view', $employee);
 
         $employee->load(['user', 'department', 'supervisor', 'documents']);
+        $documentTypes = EmployeeDocumentTypes::settings();
+        foreach ($employee->documents as $document) {
+            $typeKey = $document->type_key ?: EmployeeDocumentTypes::keyForLegacyLabel($document->jenis_dokumen);
+            $document->display_label = $documentTypes[$typeKey]['label'] ?? $document->jenis_dokumen;
+        }
 
         return view('employees.show', [
             'employee' => $employee,
@@ -158,8 +163,16 @@ class EmployeeController extends Controller
 
         $filters = $this->filters($request);
         $rows = $this->exportRows($request->user(), $filters);
+        $subtitle = ExportMetadata::filterSummary($this->exportFilters($filters));
 
-        return response(SimpleXlsx::build($this->exportHeaders(), $rows, 'Karyawan'), 200, [
+        return response(ExportMetadata::spreadsheet(
+            $request->user(),
+            'Daftar Karyawan',
+            $subtitle,
+            $this->exportHeaders(),
+            $rows,
+            'Karyawan',
+        ), 200, [
             'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
             'Content-Disposition' => 'attachment; filename="karyawan-'.now()->format('Y-m-d').'.xlsx"',
             'Cache-Control' => 'private, no-store',
@@ -171,13 +184,15 @@ class EmployeeController extends Controller
     {
         Gate::authorize('viewAny', Employee::class);
 
-        return view('exports.table', [
-            'title' => 'Daftar Karyawan',
-            'subtitle' => 'PT. Tinta Inspirasi Indonesia',
-            'headers' => $this->exportHeaders(),
-            'rows' => $this->exportRows($request->user(), $this->filters($request)),
-            'printedBy' => $request->user()->nama_tampil,
-        ]);
+        $filters = $this->filters($request);
+
+        return ExportMetadata::printable(
+            $request->user(),
+            'Daftar Karyawan',
+            ExportMetadata::filterSummary($this->exportFilters($filters)),
+            $this->exportHeaders(),
+            $this->exportRows($request->user(), $filters),
+        );
     }
 
     // ---------------------------------------------------------------------
@@ -186,8 +201,8 @@ class EmployeeController extends Controller
     private function documentFiles(Request $request): array
     {
         $files = [];
-        foreach (['lamaran', 'jaminan_bpkb', 'jaminan_ijazah', 'kk'] as $key) {
-            if ($request->hasFile($key)) {
+        foreach (EmployeeDocumentTypes::settings() as $key => $setting) {
+            if ($key !== 'ktp' && $setting['enabled'] && $request->hasFile($key)) {
                 $files[$key] = $request->file($key);
             }
         }
@@ -207,14 +222,10 @@ class EmployeeController extends Controller
 
         return [
             'employee' => $employee,
-            'employeeDocuments' => $employee?->documents()->get()->keyBy('jenis_dokumen') ?? collect(),
-            'employeeDocumentSettings' => PengaturanAplikasi::getValue('employee_document_settings', [
-                'ktp' => ['enabled' => true, 'max_mb' => 4],
-                'lamaran' => ['enabled' => true, 'max_mb' => 4],
-                'jaminan_bpkb' => ['enabled' => true, 'max_mb' => 4],
-                'jaminan_ijazah' => ['enabled' => true, 'max_mb' => 4],
-                'kk' => ['enabled' => true, 'max_mb' => 4],
-            ]),
+            'employeeDocuments' => $employee
+                ? $employee->documents()->get()->keyBy(fn (EmployeeDocument $document) => $document->type_key ?: EmployeeDocumentTypes::keyForLegacyLabel($document->jenis_dokumen))
+                : collect(),
+            'employeeDocumentSettings' => EmployeeDocumentTypes::settings(),
             'departments' => Department::query()->orderBy('nama_departemen')->get(['id_departemen', 'nama_departemen']),
             'supervisors' => $supervisors,
             'canChooseRole' => Gate::allows('chooseRole', Employee::class),
@@ -261,7 +272,11 @@ class EmployeeController extends Controller
     private function query(User $user, array $filters): Builder
     {
         $query = $this->approved(Employee::query()->visibleTo($user))
-            ->with(['user:id_pengguna,email,foto_profil', 'department:id_departemen,nama_departemen']);
+            ->with([
+                'user:id_pengguna,email,foto_profil',
+                'department:id_departemen,nama_departemen',
+                'supervisor:id_karyawan,nama_lengkap',
+            ]);
 
         if ($filters['status'] === 'nonaktif') {
             $query->where('tbl_karyawan.status', 'nonaktif');
@@ -308,7 +323,7 @@ class EmployeeController extends Controller
     /** @return list<string> */
     private function exportHeaders(): array
     {
-        return ['Employee ID', 'Nama', 'Email', 'Divisi', 'Gender', 'Jabatan', 'Jenis kepegawaian', 'Tanggal masuk', 'Telepon', 'Status'];
+        return ['NIK', 'Nama', 'Email', 'Divisi', 'Gender', 'Jabatan', 'Jenis kepegawaian', 'Tanggal masuk', 'Telepon', 'Atasan', 'Status'];
     }
 
     // Baris ekspor tidak memuat gaji, rekening, maupun KTP
@@ -324,7 +339,25 @@ class EmployeeController extends Controller
             Employee::STATUS_KEPEGAWAIAN[$e->status_kepegawaian] ?? $e->status_kepegawaian,
             $e->tanggal_masuk?->format('d-m-Y'),
             $e->no_telepon,
+            $e->supervisor?->nama_lengkap,
             $e->status === 'aktif' ? 'Aktif' : 'Nonaktif',
         ]);
+    }
+
+    /** @return array<string, string|null> */
+    private function exportFilters(array $filters): array
+    {
+        return [
+            'Bergabung sampai tanggal' => $filters['date']?->locale('id')->translatedFormat('j F Y') ?? 'Semua tanggal',
+            'Divisi' => $filters['division']
+                ? Department::query()->whereKey($filters['division'])->value('nama_departemen')
+                : 'Semua divisi',
+            'Status' => match ($filters['status']) {
+                'nonaktif' => 'Nonaktif',
+                null => 'Aktif · semua jenis kepegawaian',
+                default => Employee::STATUS_KEPEGAWAIAN[$filters['status']] ?? $filters['status'],
+            },
+            'Pencarian' => $filters['q'] !== '' ? $filters['q'] : null,
+        ];
     }
 }

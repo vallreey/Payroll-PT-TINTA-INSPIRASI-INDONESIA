@@ -17,6 +17,7 @@ class EmployeeDocument extends Model
     protected $fillable = [
         'id_karyawan',
         'jenis_dokumen',
+        'type_key',
         'path_file',
     ];
 

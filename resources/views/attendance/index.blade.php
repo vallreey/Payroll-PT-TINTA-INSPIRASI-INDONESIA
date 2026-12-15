@@ -3,7 +3,7 @@
 
     $has = fn (string $name) => RouteFacade::has($name);
     $time = fn (?string $t) => $t ? substr(str_replace(':', '.', $t), 0, 5) : '-';
-    $query = request()->query();
+    $query = $exportQuery;
     $validCoordinates = static fn (mixed $latitude, mixed $longitude): bool => is_numeric($latitude)
         && is_numeric($longitude)
         && (float) $latitude >= -90
@@ -200,7 +200,7 @@
             <h2 id="approval-heading" class="font-display text-base font-semibold text-[#1A1B23]">{{ $isManager ? 'Persetujuan Absensi' : 'Riwayat Absensi' }}</h2>
             <div class="flex items-center gap-2">
                 @if ($canManageAttendanceSettings)
-                    <div x-data="{ settingsOpen: @js($errors->has('work_start') || $errors->has('late_tolerance_minutes')) }">
+                    <div x-data="{ settingsOpen: @js($errors->has('work_start') || $errors->has('late_tolerance_minutes') || $errors->has('auto_approve_on_time')) }">
                         <button type="button" @click="settingsOpen = true" aria-haspopup="dialog" :aria-expanded="settingsOpen.toString()"
                                 class="inline-flex h-9 items-center gap-1.5 rounded border border-[#CBD5E1] bg-white px-3 text-xs font-medium text-[#1A1B23] hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-[#1D4ED8]">
                             <x-icon name="settings" size="size-4" /> Atur Jam Kerja
@@ -226,6 +226,7 @@
                                 <form method="POST" action="{{ route('settings.attendance.update') }}"
                                       x-data="{
                                           workStart: @js(old('work_start', $attendanceSettings['work_start'])),
+                                          applyWorkStart: @js((bool) old('apply_work_start', false)),
                                           tolerance: @js((int) old('late_tolerance_minutes', $attendanceSettings['late_tolerance_minutes'])),
                                           lateTime() {
                                               const [hour, minute] = this.workStart.split(':').map(Number);
@@ -236,13 +237,18 @@
                                       class="space-y-5 px-5 py-5 sm:px-6">
                                     @csrf
                                     @method('PUT')
+                                    <input type="hidden" name="auto_approve_on_time" value="0">
 
                                     <div class="grid gap-4 sm:grid-cols-2">
                                         <div>
-                                            <label for="attendance-work-start" class="mb-1.5 block text-sm font-medium text-[#1A1B23]">Jam masuk</label>
-                                            <input id="attendance-work-start" type="time" name="work_start" x-model="workStart" required
+                                            <label class="mb-2 flex items-center gap-2 text-sm font-medium text-[#1A1B23]">
+                                                <input type="checkbox" name="apply_work_start" value="1" x-model="applyWorkStart" class="rounded border-gray-300 text-blue-600 focus:ring-blue-500">
+                                                Samakan jam masuk semua hari kerja
+                                            </label>
+                                            <input id="attendance-work-start" type="time" name="work_start" x-model="workStart" x-bind:disabled="!applyWorkStart" x-bind:required="applyWorkStart"
                                                    class="h-11 w-full rounded border border-[#CBD5E1] bg-white px-3 text-sm text-[#1A1B23] focus:border-[#1D4ED8] focus:outline-none focus:ring-1 focus:ring-[#1D4ED8]">
                                             @error('work_start') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
+                                            <a href="{{ route('settings.work') }}" class="mt-1 inline-block text-xs text-blue-700 hover:underline">Atur jadwal berbeda untuk tiap hari</a>
                                         </div>
                                         <div>
                                             <label for="attendance-late-tolerance" class="mb-1.5 block text-sm font-medium text-[#1A1B23]">Toleransi terlambat</label>
@@ -255,8 +261,20 @@
                                         </div>
                                     </div>
 
+                                    <label class="flex cursor-pointer items-start gap-3 rounded-lg border border-[#E2E8F0] p-4 text-sm font-medium text-[#1A1B23]">
+                                        <input type="checkbox" name="auto_approve_on_time" value="1"
+                                               @checked((bool) old('auto_approve_on_time', $attendanceSettings['auto_approve_on_time']))
+                                               class="mt-0.5 rounded border-gray-300 text-blue-600 focus:ring-blue-500">
+                                        <span>
+                                            <span class="block">Setujui otomatis absensi tepat waktu</span>
+                                            <span class="mt-1 block text-xs font-normal text-[#64748B]">Absensi tepat waktu langsung disetujui; absensi terlambat tetap menunggu persetujuan.</span>
+                                        </span>
+                                    </label>
+                                    @error('auto_approve_on_time') <p class="text-xs text-red-600">{{ $message }}</p> @enderror
+
                                     <div class="rounded-lg border border-blue-100 bg-blue-50 px-4 py-3 text-sm text-blue-900">
-                                        <p>Check-in sampai pukul <strong x-text="lateTime()"></strong> dihitung tepat waktu dan otomatis disetujui.</p>
+                                        <p>Batas check-in tepat waktu mengikuti jam masuk pada jadwal hari tersebut ditambah toleransi <strong x-text="tolerance"></strong> menit.</p>
+                                        <p x-show="applyWorkStart" class="mt-1">Jika jam masuk disamakan, batasnya menjadi pukul <strong x-text="lateTime()"></strong>.</p>
                                         <p class="mt-1 text-xs text-blue-800">Setelah batas tersebut, absensi berstatus terlambat dan menunggu persetujuan atasan atau kepala divisi.</p>
                                     </div>
 
@@ -347,6 +365,27 @@
         <p id="attendance-search-count" aria-live="polite" class="mt-2 text-xs text-[#64748B]">{{ $rows->total() }} absensi ditemukan</p>
 
         <div id="attendance-search-results" data-live-page-results data-result-count="{{ $rows->total() }}">
+        @if ($isManager && ! in_array($filters['status'], ['approved', 'rejected'], true))
+            <section class="mt-3 flex flex-col gap-3 rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] p-3 sm:flex-row sm:items-center sm:justify-between" aria-label="Persetujuan massal">
+                <p class="text-xs text-[#475569]">
+                    {{ $bulkPendingCount }} absensi menunggu pada filter ini. Tindakan berlaku ke semua halaman.
+                </p>
+                <div class="flex flex-wrap gap-2">
+                    @foreach (['approved' => ['Setujui semua', 'bg-green-700 hover:bg-green-800'], 'rejected' => ['Tolak semua', 'bg-red-700 hover:bg-red-800']] as $decision => [$label, $buttonClass])
+                        <form method="POST" action="{{ route('attendance.bulk-decision', $query) }}"
+                              onsubmit="return confirm('{{ $decision === 'approved' ? 'Setujui' : 'Tolak' }} semua {{ $bulkPendingCount }} absensi menunggu yang cocok dengan filter?')">
+                            @csrf
+                            <input type="hidden" name="decision" value="{{ $decision }}">
+                            <button type="submit" @disabled($bulkPendingCount === 0)
+                                    class="inline-flex min-h-9 items-center justify-center gap-1.5 rounded px-3 text-xs font-semibold text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1D4ED8] disabled:cursor-not-allowed disabled:opacity-50 {{ $buttonClass }}">
+                                <x-icon :name="$decision === 'approved' ? 'check' : 'x'" size="size-4" /> {{ $label }}
+                            </button>
+                        </form>
+                    @endforeach
+                </div>
+            </section>
+        @endif
+
         @if ($rows->isEmpty())
             <div class="mt-4 flex flex-col items-center justify-center gap-2 rounded-md border border-[#E2E8F0] bg-[#F8FAFC] p-6 text-center">
                 <x-icon name="calendar" size="size-8" class="text-[#64748B]" />

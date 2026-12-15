@@ -36,6 +36,9 @@ class UserRole extends Model
             'tracking.view' => 'Melihat tracking lokasi',
             'tracking.manage' => 'Mengelola tracking lokasi',
         ],
+        'Pengumuman' => [
+            'announcements.manage' => 'Membuat pengumuman untuk karyawan',
+        ],
     ];
 
     public const DATA_SCOPES = [

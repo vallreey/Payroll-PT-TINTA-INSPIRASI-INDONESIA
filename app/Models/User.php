@@ -27,7 +27,7 @@ class User extends Authenticatable
             'attendance.view', 'attendance.approve',
             'leaves.view', 'leaves.submit', 'leaves.approve', 'leaves.manage',
             'payroll.view', 'payroll.generate', 'payroll.approve', 'payroll.pay', 'payroll.summary', 'payroll.claim',
-            'tracking.view', 'tracking.manage',
+            'tracking.view', 'tracking.manage', 'announcements.manage',
         ],
         'supervisor' => [
             'employees.view', 'attendance.view', 'attendance.approve',
@@ -39,7 +39,7 @@ class User extends Authenticatable
             'employees.view', 'attendance.view', 'attendance.approve',
             'leaves.view', 'leaves.submit', 'leaves.approve',
             'payroll.view', 'payroll.approve', 'payroll.claim',
-            'tracking.view', 'tracking.manage',
+            'tracking.view', 'tracking.manage', 'announcements.manage',
         ],
         'karyawan' => [
             'attendance.view',

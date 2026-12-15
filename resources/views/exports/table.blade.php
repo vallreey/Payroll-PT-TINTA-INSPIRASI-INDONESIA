@@ -7,17 +7,30 @@
     <title>{{ $title }}</title>
     <style>
         * { box-sizing: border-box; }
-        body { font-family: Arial, Helvetica, sans-serif; color: #111; margin: clamp(12px, 4vw, 24px); font-size: 12px; }
-        h1 { font-size: 18px; margin: 0 0 4px; }
-        .meta { color: #555; margin-bottom: 16px; }
-        .table-wrap { overflow-x: auto; }
-        table { width: 100%; min-width: 640px; border-collapse: collapse; }
-        th, td { border: 1px solid #ccc; padding: 6px 8px; text-align: left; overflow-wrap: anywhere; }
-        th { background: #eef1f6; }
-        tr { page-break-inside: avoid; }
-        .bar { margin-bottom: 16px; }
+        body { font-family: Arial, Helvetica, sans-serif; color: #172033; margin: 20px; font-size: 11px; }
+        .bar { margin-bottom: 18px; }
         button { min-height: 44px; padding: 10px 16px; border: 0; border-radius: 6px; background: #2563eb; color: #fff; cursor: pointer; }
-        @media print { .bar { display: none; } body { margin: 0; } .table-wrap { overflow: visible; } table { min-width: 0; font-size: 9px; } th, td { padding: 4px; } }
+        .company { display: flex; align-items: center; gap: 12px; padding-bottom: 12px; border-bottom: 2px solid #1d4ed8; }
+        .company img { max-width: 90px; max-height: 56px; object-fit: contain; }
+        .company-name { font-size: 14px; font-weight: 700; }
+        .company-details, .meta { color: #4b5563; margin-top: 4px; }
+        h1 { font-size: 18px; margin: 16px 0 4px; }
+        .meta { margin-bottom: 5px; }
+        .table-wrap { width: 100%; }
+        table { width: 100%; border-collapse: collapse; table-layout: auto; }
+        th, td { border: 1px solid #cbd5e1; padding: 5px 6px; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+        th { background: #e8eef8; color: #172554; font-weight: 700; }
+        thead { display: table-header-group; }
+        tfoot { display: table-footer-group; }
+        tr { page-break-inside: avoid; }
+        .total { color: #4b5563; margin-top: 10px; }
+        @page { size: landscape; margin: 14mm 10mm; }
+        @media print {
+            body { margin: 0; font-size: 9px; }
+            .bar { display: none; }
+            th, td { padding: 4px; }
+            th { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+        }
     </style>
 </head>
 <body>
@@ -26,8 +39,28 @@
         <span style="color:#555; margin-left:8px">Di dialog cetak, pilih tujuan "Simpan sebagai PDF".</span>
     </div>
 
+    <header class="company">
+        @if (!empty($logoUrl))
+            <img src="{{ $logoUrl }}" alt="Logo perusahaan">
+        @endif
+        <div>
+            <div class="company-name">{{ $company['nama_perusahaan'] ?? 'Perusahaan' }}</div>
+            <div class="company-details">
+                {{ collect([
+                    $company['alamat'] ?? null,
+                    $company['email'] ?? null,
+                    $company['telepon'] ?? null,
+                    $company['website'] ?? null,
+                ])->filter()->implode(' · ') }}
+            </div>
+        </div>
+    </header>
+
     <h1>{{ $title }}</h1>
-    <p class="meta">{{ $subtitle }} &middot; Dicetak oleh {{ $printedBy }} pada {{ now()->locale('id')->translatedFormat('j F Y H.i') }}</p>
+    @if (!empty($subtitle))
+        <p class="meta">{{ $subtitle }}</p>
+    @endif
+    <p class="meta">Dicetak oleh {{ $printedBy }} pada {{ now()->locale('id')->translatedFormat('j F Y H.i') }}</p>
 
     <div class="table-wrap">
         <table>
@@ -43,6 +76,6 @@
             </tbody>
         </table>
     </div>
-    <p class="meta" style="margin-top:12px">Total {{ count($rows) }} baris.</p>
+    <p class="total">Total {{ count($rows) }} baris.</p>
 </body>
 </html>

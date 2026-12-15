@@ -13,12 +13,6 @@
     $select = $input.' appearance-none pr-9';
     $card = 'rounded-2xl bg-white p-5 shadow-card sm:p-6';
     $legend = 'text-base font-semibold text-gray-900';
-    $documentLabels = [
-        'lamaran' => 'Lamaran Kerja',
-        'jaminan_bpkb' => 'Jaminan BPKB',
-        'jaminan_ijazah' => 'Jaminan Ijazah',
-        'kk' => 'Kartu Keluarga (KK)',
-    ];
 @endphp
 
 <x-app-layout :title="$editing ? 'Ubah Karyawan' : 'Tambah Karyawan'">
@@ -195,6 +189,7 @@
                         <input id="nama_pemilik_rekening" name="nama_pemilik_rekening" type="text" value="{{ $val('nama_pemilik_rekening') }}" maxlength="150" class="{{ $input }}">
                     </x-field>
                 </div>
+                @include('employees.partials.payroll-components')
             </section>
         @endcan
 
@@ -219,11 +214,12 @@
                     @endif
 
                     <div class="mt-5 grid gap-4 md:grid-cols-2">
-                        @foreach ($documentLabels as $key => $label)
-                            @if (($employeeDocumentSettings[$key]['enabled'] ?? true))
+                        @foreach ($employeeDocumentSettings as $key => $documentSetting)
+                            @if ($key !== 'ktp' && $documentSetting['enabled'])
                                 @php
-                                    $existingDocument = $employeeDocuments->get($label);
-                                    $documentHint = 'JPG, PNG, atau PDF, maksimal '.($employeeDocumentSettings[$key]['max_mb'] ?? 4).' MB.';
+                                    $label = $documentSetting['label'];
+                                    $existingDocument = $employeeDocuments->get($key);
+                                    $documentHint = 'JPG, PNG, atau PDF, maksimal '.$documentSetting['max_mb'].' MB.';
                                 @endphp
                                 <x-field :name="$key" :label="$label" :hint="$documentHint">
                                     <input id="{{ $key }}" name="{{ $key }}" type="file" accept=".jpg,.jpeg,.png,.pdf,image/*,application/pdf"

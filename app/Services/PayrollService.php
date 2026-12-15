@@ -11,6 +11,7 @@ use App\Models\PengaturanAplikasi;
 use App\Models\User;
 use App\Support\WorkCalendar;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -19,7 +20,7 @@ use Illuminate\Support\Facades\DB;
  *   draft --(karyawan "Ambil Gaji")--> pending_approval --(atasan setuju)--> approved --(HRD/Super Admin bayar)--> paid
  *                                              \--(atasan tolak)--> rejected --(karyawan ajukan ulang)--> pending_approval
  *
- * Tarif pajak/BPJS memakai persentase di config/payroll.php (bawaan 0) — bukan tarif resmi.
+ * Komponen dan aturan SOP dibaca dari tbl_pengaturan_aplikasi; PPh21 dan BPJS tidak termasuk perhitungan SOP ini.
  */
 class PayrollService
 {
@@ -35,16 +36,124 @@ class PayrollService
         return self::periodStart($bulan, $tahun)->locale('id')->translatedFormat('F Y');
     }
 
+    public static function defaultSettings(): array
+    {
+        $components = [
+            ['key' => 'jabatan', 'name' => 'Tunjangan jabatan', 'category' => 'earning', 'amount' => 200000],
+            ['key' => 'perawatan_motor', 'name' => 'Perawatan motor', 'category' => 'earning', 'amount' => 150000],
+            ['key' => 'luar_kota', 'name' => 'Tunjangan luar kota', 'category' => 'earning', 'amount' => 150000],
+        ];
+        $legacyAllowance = (float) config('payroll.tunjangan_tetap', 0);
+        if ($legacyAllowance > 0) {
+            array_unshift($components, [
+                'key' => 'tunjangan_tetap',
+                'name' => 'Tunjangan tetap',
+                'category' => 'earning',
+                'amount' => $legacyAllowance,
+            ]);
+        }
+
+        return [
+            'cutoff_day' => 25,
+            'leave_workdays' => 23,
+            'meal_daily_amount' => 15000,
+            'meal_late_deduction' => 5000,
+            'meal_missing_punch_deduction' => 5000,
+            'meal_half_day_deduction' => 7500,
+            'meal_leave_deduction' => 15000,
+            'attendance_bonus_amount' => 200000,
+            'attendance_bonus_enabled' => true,
+            'attendance_bonus_name' => 'Premi Kehadiran',
+            'late_deduction_enabled' => true,
+            'late_deduction_name' => 'Potongan Keterlambatan',
+            'late_deduction' => [
+                ['count' => 1, 'amount' => 0],
+                ['count' => 2, 'amount' => 0],
+                ['count' => 3, 'amount' => 0],
+                ['count' => 4, 'amount' => 0],
+                ['count' => 5, 'amount' => 0],
+            ],
+            'late_premium' => [
+                ['count' => 1, 'amount' => 200000],
+                ['count' => 2, 'amount' => 200000],
+                ['count' => 3, 'amount' => 100000],
+                ['count' => 4, 'amount' => 50000],
+                ['count' => 5, 'amount' => 0],
+            ],
+            'absence_premium' => [
+                ['count' => 1, 'amount' => 100000],
+                ['count' => 2, 'amount' => 50000],
+                ['count' => 3, 'amount' => 0],
+            ],
+            'components' => $components,
+        ];
+    }
+
+    public static function settings(): array
+    {
+        $defaults = self::defaultSettings();
+        $saved = (array) PengaturanAplikasi::getValue('payroll_settings', []);
+        $settings = array_replace($defaults, $saved);
+        $settings['late_premium'] = self::normalizePremiumRules($saved['late_premium'] ?? null, $defaults['late_premium']);
+        $settings['late_deduction'] = self::normalizePremiumRules($saved['late_deduction'] ?? null, $defaults['late_deduction']);
+        $settings['absence_premium'] = self::normalizePremiumRules($saved['absence_premium'] ?? null, $defaults['absence_premium']);
+        $settings['components'] = array_values(array_map(function (array $component): array {
+            $component['absence_rules'] = self::normalizeComponentAbsenceRules($component['absence_rules'] ?? []);
+            $component['late_rules'] = self::normalizeComponentAbsenceRules($component['late_rules'] ?? []);
+            $component['attendance_metric'] ??= $component['absence_rules'] !== []
+                ? 'absence'
+                : ($component['late_rules'] !== [] ? 'late' : 'fixed');
+
+            return $component;
+        }, (array) ($saved['components'] ?? $defaults['components'])));
+
+        return $settings;
+    }
+
+    private static function normalizePremiumRules(mixed $saved, array $defaults): array
+    {
+        $rules = [];
+        foreach ((array) $saved as $threshold => $rule) {
+            if (is_array($rule) && isset($rule['count'], $rule['amount'])) {
+                $rules[] = ['count' => (int) $rule['count'], 'amount' => (float) $rule['amount']];
+            } elseif (is_numeric($threshold) && is_numeric($rule)) {
+                $rules[] = ['count' => (int) $threshold, 'amount' => (float) $rule];
+            }
+        }
+
+        if ($rules === []) {
+            return $defaults;
+        }
+
+        usort($rules, fn (array $a, array $b) => $a['count'] <=> $b['count']);
+
+        return $rules;
+    }
+
+    private static function normalizeComponentAbsenceRules(mixed $saved): array
+    {
+        $rules = [];
+        foreach ((array) $saved as $rule) {
+            if (is_array($rule) && isset($rule['count'], $rule['amount'])) {
+                $rules[] = ['count' => (int) $rule['count'], 'amount' => (float) $rule['amount']];
+            }
+        }
+
+        usort($rules, fn (array $a, array $b) => $a['count'] <=> $b['count']);
+
+        return $rules;
+    }
+
     public function canManage(User $user): bool
     {
         return $user->hasPermission('payroll.generate');
     }
 
-    /** Karyawan baru boleh mengklaim setelah bulan periode berakhir, agar potongan absensi sudah final. */
+    /** Karyawan baru boleh mengklaim sehari setelah cutoff periode, agar potongan absensi sudah final. */
     public function isClaimable(Payroll $payroll, ?CarbonImmutable $today = null): bool
     {
-        $today ??= CarbonImmutable::now()->startOfDay();
-        $periodEnd = self::periodStart($payroll->bulan, $payroll->tahun)->endOfMonth()->startOfDay();
+        $today = ($today ?? CarbonImmutable::now())->startOfDay();
+        $periodEnd = $this->periodRange($payroll->bulan, $payroll->tahun)[1];
 
         return in_array($payroll->status, ['draft', 'rejected'], true) && $today->gt($periodEnd);
     }
@@ -84,6 +193,7 @@ class PayrollService
         if ($start->gt(CarbonImmutable::now())) {
             throw new PayrollException('Periode penggajian belum dimulai.');
         }
+        [, $periodEnd] = $this->periodRange($bulan, $tahun);
 
         $result = ['created' => 0, 'updated' => 0, 'locked' => 0, 'no_salary' => 0];
 
@@ -91,7 +201,7 @@ class PayrollService
             ->visibleTo($actor)
             ->where('tbl_karyawan.status', 'aktif')
             ->whereHas('user', fn ($q) => $q->where('status', 'aktif')->where('status_persetujuan', 'approved'))
-            ->where(fn ($q) => $q->whereNull('tanggal_masuk')->orWhere('tanggal_masuk', '<=', $start->endOfMonth()->toDateString()))
+            ->where(fn ($q) => $q->whereNull('tanggal_masuk')->orWhere('tanggal_masuk', '<=', $periodEnd->toDateString()))
             ->orderBy('id_karyawan')
             ->get();
 
@@ -134,40 +244,27 @@ class PayrollService
     /**
      * Komponen gaji satu karyawan untuk satu periode.
      *
-     * @return array{gaji_pokok: float, tunjangan: float, potongan_absensi: float, pph21: float, bpjs_tk: float, bpjs_kes: float, gaji_bersih: float}
+     * @return array{gaji_pokok: float, tunjangan: float, potongan_absensi: float, pph21: float, bpjs_tk: float, bpjs_kes: float, gaji_bersih: float, component_details: list<array{key: string, name: string, category: string, amount: float, source?: string}>}
      */
     public function calculate(Employee $employee, int $bulan, int $tahun): array
     {
-        $start = self::periodStart($bulan, $tahun);
-        $end = $start->endOfMonth()->startOfDay();
-        $payrollSettings = PengaturanAplikasi::getValue('payroll_settings', [
-            'cutoff_day' => 25,
-            'leave_workdays' => 23,
-        ]);
-        $cutoffDay = max(1, min(28, (int) ($payrollSettings['cutoff_day'] ?? 25)));
-        $leaveWorkdays = max(1, (int) ($payrollSettings['leave_workdays'] ?? 23));
-        $cutoff = $start->day(min($cutoffDay, $start->daysInMonth))->endOfDay();
-
-        $workDaysInMonth = WorkCalendar::workingDaysBetween($start, $end);
+        $settings = self::settings();
+        [$start, $end] = $this->periodRange($bulan, $tahun);
+        $leaveWorkdays = max(1, (int) $settings['leave_workdays']);
+        $workDaysInPeriod = WorkCalendar::workingDaysBetween($start, $end);
         $joined = $employee->tanggal_masuk ? CarbonImmutable::parse($employee->tanggal_masuk)->startOfDay() : null;
         $from = $joined && $joined->gt($start) ? $joined : $start;
 
-        $workDaysEmployed = $from->gt($end) ? 0 : WorkCalendar::workingDaysBetween($from, $end);
-        $dailyRate = $workDaysInMonth > 0 ? (float) $employee->gaji_pokok / $workDaysInMonth : 0.0;
+        $today = CarbonImmutable::now()->startOfDay();
+        $observationEnd = $end->lt($today) ? $end : $today;
+        $workDaysEmployed = $from->gt($observationEnd) ? 0 : WorkCalendar::workingDaysBetween($from, $observationEnd);
+        $dailyRate = $workDaysInPeriod > 0 ? (float) $employee->gaji_pokok / $workDaysInPeriod : 0.0;
 
-        // Karyawan yang masuk di tengah bulan menerima gaji pokok sebanding hari kerjanya.
-        $gajiPokok = $workDaysInMonth > 0
-            ? round((float) $employee->gaji_pokok * ($workDaysEmployed / $workDaysInMonth), 2)
+        // Periode berjalan dari sehari setelah cutoff sebelumnya sampai cutoff bulan ini.
+        $gajiPokok = $workDaysInPeriod > 0
+            ? round((float) $employee->gaji_pokok * ($workDaysEmployed / $workDaysInPeriod), 2)
             : 0.0;
 
-        $observationEnd = $end;
-        if ($cutoff->lt($observationEnd)) {
-            $observationEnd = $cutoff;
-        }
-        $today = CarbonImmutable::now()->startOfDay();
-        if ($today->lt($observationEnd)) {
-            $observationEnd = $today;
-        }
         $alphaDays = $this->alphaDays($employee, $from, $observationEnd);
         $absenceDeduction = round($alphaDays * $dailyRate, 2);
         $leaveDeduction = $this->approvedLeaveDeduction(
@@ -177,17 +274,114 @@ class PayrollService
             (float) $employee->gaji_pokok,
             $leaveWorkdays,
         );
-        $potongan = min($gajiPokok, round($absenceDeduction + $leaveDeduction, 2));
+        $attendance = $from->gt($observationEnd) ? collect() : Attendance::query()
+            ->where('id_karyawan', $employee->id_karyawan)
+            ->whereBetween('tanggal', [$from->toDateString(), $observationEnd->toDateString()])
+            ->where('status_persetujuan', '!=', 'rejected')
+            ->get(['tanggal', 'jam_keluar', 'status'])
+            ->filter(fn (Attendance $row) => WorkCalendar::isPayableWorkingDay(CarbonImmutable::parse($row->tanggal)))
+            ->groupBy('tanggal');
 
-        $rate = fn (string $key) => round($gajiPokok * ((float) config("payroll.{$key}", 0)) / 100, 2);
+        $presentDates = $attendance->filter(fn ($rows) => $rows->contains(fn (Attendance $row) => $row->status !== 'alpha'))->keys()->flip();
+        $lateDays = $attendance->filter(fn ($rows) => $rows->contains(fn (Attendance $row) => $row->status === 'terlambat' || $row->jam_keluar === null))->count();
+        $missingPunches = $attendance->sum(fn ($rows) => $rows->sum(fn (Attendance $row) => $row->jam_keluar === null ? 1 : 0));
+        $halfDays = $attendance->filter(fn ($rows) => $rows->contains(fn (Attendance $row) => $this->isHalfDay($row)))->count();
+        $protectedLeaveDates = $this->protectedLeaveDates($employee, $from, $observationEnd);
+        $observedWorkDays = $from->gt($observationEnd) ? 0 : WorkCalendar::workingDaysBetween($from, $observationEnd);
+        $missedDays = max(0, $observedWorkDays - $presentDates->count());
+        $protectedAbsenceDates = $protectedLeaveDates->reject(fn ($value, $date) => isset($presentDates[$date]));
+        $protectedLeaveCount = $protectedAbsenceDates->count();
+        $mealDeduction = ($missedDays - $protectedLeaveCount) * (float) $settings['meal_daily_amount']
+            + $protectedLeaveCount * (float) $settings['meal_leave_deduction']
+            + $lateDays * (float) $settings['meal_late_deduction']
+            + $missingPunches * (float) $settings['meal_missing_punch_deduction']
+            + $halfDays * (float) $settings['meal_half_day_deduction'];
+        $mealAllowance = max(0, round(
+            $observedWorkDays * (float) $settings['meal_daily_amount'] - $mealDeduction,
+            2,
+        ));
+        $absenceDaysForBonus = $this->premiumAbsenceDays($from, $observationEnd, $presentDates, $protectedLeaveDates);
+        $attendanceBonus = $settings['attendance_bonus_enabled']
+            ? $this->attendanceBonus($settings, $lateDays, $absenceDaysForBonus)
+            : null;
+        $lateDeduction = $settings['late_deduction_enabled']
+            ? $this->premiumForCount($settings['late_deduction'], $lateDays, 0)
+            : null;
+
+        $employeeComponents = $this->employeePayComponents($employee, $bulan, $tahun, $lateDays, $absenceDaysForBonus);
+        $componentDetails = [
+            ['key' => 'uang_makan', 'name' => 'Uang makan', 'category' => 'earning', 'amount' => $mealAllowance],
+            [
+                'key' => 'potongan_absensi',
+                'name' => 'Potongan cuti & absensi',
+                'category' => 'deduction',
+                'amount' => round($absenceDeduction + $leaveDeduction + ($halfDays * $dailyRate / 2), 2),
+            ],
+        ];
+        $tunjangan = $mealAllowance;
+        $componentDeductions = $componentDetails[1]['amount'];
+        if ($attendanceBonus !== null) {
+            $componentDetails[] = [
+                'key' => 'premi_kehadiran',
+                'name' => (string) $settings['attendance_bonus_name'],
+                'category' => 'earning',
+                'amount' => $attendanceBonus,
+            ];
+            $tunjangan += $attendanceBonus;
+        }
+        if ($lateDeduction !== null) {
+            $componentDetails[] = [
+                'key' => 'potongan_keterlambatan',
+                'name' => (string) $settings['late_deduction_name'],
+                'category' => 'deduction',
+                'amount' => $lateDeduction,
+            ];
+            $componentDeductions += $lateDeduction;
+        }
+        foreach ($settings['components'] as $component) {
+            $metric = $component['attendance_metric'] ?? 'fixed';
+            $baseAmount = (float) ($component['amount'] ?? 0);
+            $lateAmount = $this->premiumForCount((array) ($component['late_rules'] ?? []), $lateDays, $baseAmount);
+            $absenceAmount = $this->premiumForCount((array) ($component['absence_rules'] ?? []), $absenceDaysForBonus, $baseAmount);
+            $amount = match ($metric) {
+                'late' => $lateAmount,
+                'absence' => $absenceAmount,
+                'both' => ($component['category'] ?? 'earning') === 'deduction'
+                    ? max($lateAmount, $absenceAmount)
+                    : min($lateAmount, $absenceAmount),
+                default => $baseAmount,
+            };
+            $amount = round($amount, 2);
+            $category = ($component['category'] ?? 'earning') === 'deduction' ? 'deduction' : 'earning';
+            $componentDetails[] = [
+                'key' => (string) $component['key'],
+                'name' => (string) $component['name'],
+                'category' => $category,
+                'amount' => $amount,
+            ];
+            if ($category === 'earning') {
+                $tunjangan += $amount;
+            } else {
+                $componentDeductions += $amount;
+            }
+        }
+        foreach ($employeeComponents as $component) {
+            $componentDetails[] = $component;
+            if ($component['category'] === 'earning') {
+                $tunjangan += $component['amount'];
+            } else {
+                $componentDeductions += $component['amount'];
+            }
+        }
+        $potongan = round($componentDeductions, 2);
 
         $payroll = new Payroll([
             'gaji_pokok' => $gajiPokok,
-            'tunjangan' => round((float) config('payroll.tunjangan_tetap', 0), 2),
+            'tunjangan' => round($tunjangan, 2),
             'potongan_absensi' => $potongan,
-            'pph21' => $rate('pph21_rate'),
-            'bpjs_tk' => $rate('bpjs_tk_rate'),
-            'bpjs_kes' => $rate('bpjs_kes_rate'),
+            'pph21' => 0,
+            'bpjs_tk' => 0,
+            'bpjs_kes' => 0,
         ]);
         $payroll->recalculate();
 
@@ -199,7 +393,150 @@ class PayrollService
             'bpjs_tk' => (float) $payroll->bpjs_tk,
             'bpjs_kes' => (float) $payroll->bpjs_kes,
             'gaji_bersih' => max(0.0, (float) $payroll->gaji_bersih),
+            'component_details' => $componentDetails,
         ];
+    }
+
+    /**
+     * Hitung komponen khusus yang dikonfigurasi untuk satu karyawan.
+     *
+     * @return list<array{key: string, name: string, category: string, amount: float}>
+     */
+    private function employeePayComponents(Employee $employee, int $bulan, int $tahun, int $lateDays, int $absenceDays): array
+    {
+        $components = [];
+        $period = sprintf('%04d-%02d', $tahun, $bulan);
+        foreach ((array) $employee->payroll_components as $component) {
+            if (! is_array($component) || empty($component['key']) || empty($component['name'])) {
+                continue;
+            }
+
+            $category = ($component['category'] ?? 'earning') === 'deduction' ? 'deduction' : 'earning';
+            $type = $component['type'] ?? 'monthly';
+            if ($type === 'attendance') {
+                $count = ($component['attendance_metric'] ?? 'late') === 'absence' ? $absenceDays : $lateDays;
+                $amount = $this->premiumForCount((array) ($component['rules'] ?? []), $count, 0);
+            } elseif ($type === 'per_period') {
+                if (($component['period'] ?? null) !== $period) {
+                    continue;
+                }
+                $amount = (float) ($component['amount'] ?? 0);
+            } else {
+                $amount = (float) ($component['amount'] ?? 0);
+            }
+
+            $components[] = [
+                'key' => 'employee_'.$component['key'],
+                'name' => (string) $component['name'],
+                'category' => $category,
+                'amount' => round(max(0, $amount), 2),
+                'source' => 'employee',
+            ];
+        }
+
+        return $components;
+    }
+
+    /** @return array{0: CarbonImmutable, 1: CarbonImmutable} */
+    private function periodRange(int $bulan, int $tahun): array
+    {
+        $cutoffDay = max(1, min(28, (int) self::settings()['cutoff_day']));
+        $month = self::periodStart($bulan, $tahun);
+        $end = $month->day(min($cutoffDay, $month->daysInMonth))->startOfDay();
+        $previousMonth = $end->subMonthNoOverflow();
+        $start = $previousMonth->day(min($cutoffDay, $previousMonth->daysInMonth))->addDay();
+
+        return [$start, $end];
+    }
+
+    private function isHalfDay(Attendance $attendance): bool
+    {
+        if ($attendance->jam_keluar === null) {
+            return false;
+        }
+
+        $date = CarbonImmutable::parse($attendance->tanggal);
+        $start = WorkCalendar::workStart($date);
+        $end = WorkCalendar::workEnd($date);
+        $halfDayCutoff = $start->addSeconds((int) ($end->diffInSeconds($start) / 2));
+
+        return CarbonImmutable::parse($attendance->tanggal.' '.$attendance->jam_keluar)->lt($halfDayCutoff);
+    }
+
+    private function attendanceBonus(array $settings, int $lateDays, int $absenceDays): float
+    {
+        $lateAmount = $this->premiumForCount($settings['late_premium'], $lateDays, (float) $settings['attendance_bonus_amount']);
+        $absenceAmount = $this->premiumForCount($settings['absence_premium'], $absenceDays, (float) $settings['attendance_bonus_amount']);
+
+        return max(0, min($lateAmount, $absenceAmount));
+    }
+
+    private function premiumForCount(array $rules, int $count, float $default): float
+    {
+        $amount = $default;
+        foreach ($rules as $rule) {
+            if ($count < (int) $rule['count']) {
+                break;
+            }
+            $amount = (float) $rule['amount'];
+        }
+
+        return $amount;
+    }
+
+    private function protectedLeaveDates(Employee $employee, CarbonImmutable $from, CarbonImmutable $to): Collection
+    {
+        if ($from->gt($to)) {
+            return collect();
+        }
+
+        $dates = [];
+        LeaveRequest::query()
+            ->where('id_karyawan', $employee->id_karyawan)
+            ->where('status', 'approved')
+            ->whereDate('tanggal_mulai', '<=', $to->toDateString())
+            ->whereDate('tanggal_selesai', '>=', $from->toDateString())
+            ->get(['jenis', 'sub_jenis', 'tanggal_mulai', 'tanggal_selesai'])
+            ->each(function (LeaveRequest $leave) use (&$dates, $from, $to) {
+                $name = mb_strtolower((string) $leave->sub_jenis);
+                if (! str_contains($name, 'tahunan') && ! str_contains($name, 'khusus')) {
+                    return;
+                }
+
+                $start = $leave->tanggal_mulai->toImmutable()->max($from);
+                $end = $leave->tanggal_selesai->toImmutable()->min($to);
+                for ($day = $start; $day->lte($end); $day = $day->addDay()) {
+                    if (WorkCalendar::isPayableWorkingDay($day)) {
+                        $dates[$day->toDateString()] = true;
+                    }
+                }
+            });
+
+        return collect(array_keys($dates))->flip();
+    }
+
+    private function premiumAbsenceDays(
+        CarbonImmutable $from,
+        CarbonImmutable $to,
+        Collection $presentDates,
+        Collection $protectedLeaveDates,
+    ): int {
+        if ($from->gt($to)) {
+            return 0;
+        }
+
+        $absences = 0;
+        for ($day = $from; $day->lte($to); $day = $day->addDay()) {
+            if (! WorkCalendar::isPayableWorkingDay($day)) {
+                continue;
+            }
+            $date = $day->toDateString();
+            if (! isset($presentDates[$date]) && ! isset($protectedLeaveDates[$date])) {
+                $absences++;
+            }
+        }
+
+        return $absences;
     }
 
     /**

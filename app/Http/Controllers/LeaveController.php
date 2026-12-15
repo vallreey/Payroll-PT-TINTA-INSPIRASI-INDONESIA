@@ -12,7 +12,7 @@ use App\Models\LeaveType;
 use App\Models\User;
 use App\Services\ApprovalService;
 use App\Services\LeaveService;
-use App\Support\SimpleXlsx;
+use App\Support\ExportMetadata;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -139,12 +139,12 @@ class LeaveController extends Controller
     {
         $filters = $this->filters($request);
         $rows = $this->exportRows($request->user(), $filters);
-
-        $binary = SimpleXlsx::build($this->exportHeaders(), $rows, 'Izin & Cuti');
+        $subtitle = ExportMetadata::filterSummary($this->exportFilters($filters));
+        $binary = ExportMetadata::spreadsheet($request->user(), 'Rekap Izin & Cuti Karyawan', $subtitle, $this->exportHeaders(), $rows, 'Izin & Cuti');
 
         return response($binary, 200, [
             'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-            'Content-Disposition' => 'attachment; filename="izin-cuti-'.$filters['tab'].'.xlsx"',
+            'Content-Disposition' => 'attachment; filename="izin-cuti-'.$filters['tab'].'-'.($filters['date']?->toDateString() ?? 'semua-tanggal').'.xlsx"',
             'Cache-Control' => 'private, no-store',
         ]);
     }
@@ -154,13 +154,13 @@ class LeaveController extends Controller
     {
         $filters = $this->filters($request);
 
-        return view('exports.table', [
-            'title' => 'Rekap Izin & Cuti Karyawan',
-            'subtitle' => 'PT. Tinta Inspirasi Indonesia, status: '.ucfirst($filters['tab']),
-            'headers' => $this->exportHeaders(),
-            'rows' => $this->exportRows($request->user(), $filters),
-            'printedBy' => $request->user()->nama_tampil,
-        ]);
+        return ExportMetadata::printable(
+            $request->user(),
+            'Rekap Izin & Cuti Karyawan',
+            ExportMetadata::filterSummary($this->exportFilters($filters)),
+            $this->exportHeaders(),
+            $this->exportRows($request->user(), $filters),
+        );
     }
 
     // ---------------------------------------------------------------------
@@ -228,7 +228,10 @@ class LeaveController extends Controller
     /** @return list<string> */
     private function exportHeaders(): array
     {
-        return ['Kode', 'NIK', 'Nama', 'Divisi', 'Jenis', 'Tanggal mulai', 'Tanggal selesai', 'Total hari', 'Status', 'Alasan', 'Catatan persetujuan'];
+        return [
+            'Kode', 'NIK', 'Nama', 'Divisi', 'Jenis', 'Tanggal pengajuan', 'Tanggal mulai', 'Tanggal selesai',
+            'Total hari', 'Status', 'Alasan', 'Disetujui/ditolak oleh', 'Waktu persetujuan', 'Catatan persetujuan',
+        ];
     }
 
     /** @return Collection<int, list<string|int|null>> */
@@ -242,12 +245,28 @@ class LeaveController extends Controller
             $l->employee?->nama_lengkap,
             $l->employee?->department?->nama_departemen,
             LeaveService::jenisLabel($l),
+            $l->created_at?->format('d-m-Y'),
             $l->tanggal_mulai->format('d-m-Y'),
             $l->tanggal_selesai->format('d-m-Y'),
             $l->total_hari,
             $status[$l->status] ?? $l->status,
             $l->alasan,
+            $l->approver?->nama_tampil,
+            $l->approved_at?->format('d-m-Y H:i'),
             $l->catatan_approval,
         ]);
+    }
+
+    /** @return array<string, string|null> */
+    private function exportFilters(array $filters): array
+    {
+        return [
+            'Status' => ['terbaru' => 'Menunggu', 'disetujui' => 'Disetujui', 'ditolak' => 'Ditolak'][$filters['tab']] ?? $filters['tab'],
+            'Tanggal berlaku' => $filters['date']?->locale('id')->translatedFormat('j F Y') ?? 'Semua tanggal',
+            'Jenis' => $filters['jenis']
+                ? LeaveType::query()->where('kode', $filters['jenis'])->value('nama')
+                : 'Semua jenis',
+            'Pencarian' => $filters['q'] !== '' ? $filters['q'] : null,
+        ];
     }
 }

@@ -123,7 +123,7 @@
                 </div>
                 @foreach ($employee->documents as $document)
                     <div class="grid grid-cols-[9rem_1fr] gap-3 py-2.5">
-                        <dt class="text-gray-500">{{ $document->jenis_dokumen }}</dt>
+                        <dt class="text-gray-500">{{ $document->display_label ?? $document->jenis_dokumen }}</dt>
                         <dd>
                             <a href="{{ route('employees.document', [$employee, $document]) }}" target="_blank" rel="noopener" class="text-blue-600 hover:underline">Lihat dokumen</a>
                         </dd>

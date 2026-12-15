@@ -197,7 +197,7 @@
                             <select id="notification-type" name="tipe" @change="$el.form.requestSubmit()"
                                     class="h-10 w-full appearance-none rounded border border-[#E2E8F0] bg-white pl-3 pr-8 text-xs font-medium text-[#1A1B23] focus:border-[#1D4ED8] focus:outline-none focus:ring-1 focus:ring-[#1D4ED8]">
                                 <option value="">Filter</option>
-                                @foreach (['izin' => 'Izin', 'cuti' => 'Cuti', 'absensi' => 'Absensi', 'gaji' => 'Gaji', 'tracking' => 'Lokasi'] as $value => $label)
+                                @foreach (['izin' => 'Izin', 'cuti' => 'Cuti', 'absensi' => 'Absensi', 'gaji' => 'Gaji', 'tracking' => 'Lokasi', 'pengumuman' => 'Pengumuman'] as $value => $label)
                                     <option value="{{ $value }}" @selected($tipe === $value)>{{ $label }}</option>
                                 @endforeach
                             </select>
@@ -279,6 +279,36 @@
                         <p class="py-16 text-center text-sm text-[#64748B]">There is no approval at this time</p>
                     @endif
                 </div>
+            </section>
+
+            <section class="rounded-lg border border-[#E2E8F0] bg-white p-4 shadow-sm sm:p-5" aria-labelledby="announcements-heading">
+                <div class="flex items-center justify-between gap-3">
+                    <h2 id="announcements-heading" class="font-display text-base font-semibold text-[#1A1B23]">Pengumuman</h2>
+                    <div class="flex items-center gap-3">
+                        @if ($canManageAnnouncements)
+                            <a href="{{ route('announcements.index') }}#announcement-form" class="text-sm font-semibold text-[#1D4ED8] hover:underline">Buat</a>
+                        @endif
+                        <a href="{{ route('announcements.index') }}" class="text-sm font-semibold text-[#1D4ED8] hover:underline">Lihat semua</a>
+                    </div>
+                </div>
+                @if ($announcements->isNotEmpty())
+                    <ul class="mt-3 divide-y divide-[#E2E8F0]">
+                        @foreach ($announcements as $announcement)
+                            <li class="py-3 first:pt-0 last:pb-0">
+                                <a href="{{ route('announcements.show', $announcement) }}" class="block rounded focus-visible:outline-2 focus-visible:outline-[#1D4ED8]">
+                                    <p class="font-display text-sm font-semibold text-[#1A1B23]">{{ $announcement->judul }}</p>
+                                    <p class="mt-1 line-clamp-2 whitespace-pre-line text-xs text-[#64748B]">{{ $announcement->isi }}</p>
+                                    <p class="mt-1 text-xs text-[#64748B]">
+                                        {{ $announcement->audienceLabel() }}
+                                        · {{ $announcement->created_at->locale('id')->diffForHumans() }}
+                                    </p>
+                                </a>
+                            </li>
+                        @endforeach
+                    </ul>
+                @else
+                    <p class="py-8 text-center text-sm text-[#64748B]">Belum ada pengumuman.</p>
+                @endif
             </section>
 
             {{-- Leave Schedule: izin/cuti/sakit yang disetujui dan belum berakhir --}}

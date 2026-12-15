@@ -25,6 +25,7 @@ class Payroll extends Model
         'bpjs_tk',
         'bpjs_kes',
         'gaji_bersih',
+        'component_details',
         'status',
         'tanggal_bayar',
         'approved_by',
@@ -43,6 +44,7 @@ class Payroll extends Model
             'bpjs_tk' => 'decimal:2',
             'bpjs_kes' => 'decimal:2',
             'gaji_bersih' => 'decimal:2',
+            'component_details' => 'array',
             'tanggal_bayar' => 'date',
             'approved_at' => 'datetime',
         ];
@@ -70,14 +72,11 @@ class Payroll extends Model
 
     /**
      * Hitung ulang gaji_bersih dari komponen yang ada. Panggil sebelum save() jika komponen berubah.
-     * Rumus: gaji pokok + tunjangan - (potongan absensi + PPh21 + BPJS TK + BPJS Kesehatan) (SDD AC-009).
+     * Rumus payroll SOP: gaji pokok + tunjangan - seluruh potongan yang disimpan di potongan_absensi.
      */
     public function recalculate(): void
     {
-        $potongan = (float) $this->potongan_absensi + (float) $this->pph21
-            + (float) $this->bpjs_tk + (float) $this->bpjs_kes;
-
-        $this->gaji_bersih = round($this->gajiKotor() - $potongan, 2);
+        $this->gaji_bersih = round($this->gajiKotor() - (float) $this->potongan_absensi, 2);
     }
 
     // ================= Scope =================
