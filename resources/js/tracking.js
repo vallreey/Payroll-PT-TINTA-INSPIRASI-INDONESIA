@@ -1759,10 +1759,8 @@ if (config && root) {
 
     const sendLocation = async (position) => {
         const now = Date.now()
-        if (now - lastPositionSentAt < 10000) return
-        lastPositionSentAt = now
+        if (now - lastPositionSentAt < 10000) return false
         const point = [position.coords.latitude, position.coords.longitude]
-        MapController.setVehicle(point)
         try {
             await request(config.routes.position, {
                 method: 'POST',
@@ -1772,9 +1770,27 @@ if (config && root) {
                     accuracy: position.coords.accuracy,
                 }),
             })
-            await refreshTracking()
         } catch (error) {
             document.getElementById('tracking-consent').textContent = `Lokasi belum terkirim: ${error.message}`
+            throw error
+        }
+        lastPositionSentAt = now
+        MapController.setVehicle(point)
+        await refreshTracking()
+        return true
+    }
+
+    const setTrackingButtonActive = (active) => {
+        const button = document.getElementById('toggle-tracking')
+        if (!button) return
+
+        button.textContent = active ? 'Hentikan berbagi lokasi' : 'Mulai berbagi lokasi'
+        if (active) {
+            button.classList.remove('bg-[#1D4ED8]', 'hover:bg-blue-800')
+            button.classList.add('bg-red-600', 'hover:bg-red-700')
+        } else {
+            button.classList.remove('bg-red-600', 'hover:bg-red-700')
+            button.classList.add('bg-[#1D4ED8]', 'hover:bg-blue-800')
         }
     }
 
@@ -1784,10 +1800,7 @@ if (config && root) {
         trackingEnabled = false
         lastPositionSentAt = 0
         releaseTrackingWakeLock()
-        const button = document.getElementById('toggle-tracking')
-        button.textContent = 'Mulai berbagi lokasi'
-        button.classList.remove('bg-red-600')
-        button.classList.add('bg-blue-600')
+        setTrackingButtonActive(false)
         document.getElementById('tracking-consent').textContent = statusMessage
     }
 
@@ -1800,23 +1813,31 @@ if (config && root) {
         }
 
         button.disabled = true
-        message.textContent = 'Meminta izin lokasi dari browser…'
+        button.textContent = 'Menunggu lokasi…'
+        message.textContent = 'Meminta izin dan menunggu posisi GPS pertama…'
         try {
             const initialPosition = await LocationAPI.getCurrentPosition()
-            trackingEnabled = true
-            button.textContent = 'Hentikan berbagi lokasi'
-            button.classList.replace('bg-blue-600', 'bg-red-600')
-            message.textContent = 'Tracking aktif. Biarkan aplikasi tetap terbuka; layar dijaga tetap aktif jika didukung, sehingga baterai lebih cepat habis.'
-            await requestTrackingWakeLock()
             await sendLocation(initialPosition)
-            trackingWatchId = LocationAPI.watchPosition(sendLocation, (error) => {
+            trackingWatchId = LocationAPI.watchPosition((position) => {
+                sendLocation(position).catch((error) => {
+                    if (trackingEnabled) {
+                        stopLocationSharing(`Lokasi belum terkirim: ${error.message}`)
+                    }
+                })
+            }, (error) => {
                 stopLocationSharing(`GPS tidak tersedia: ${error.message}`)
             })
+            trackingEnabled = true
+            setTrackingButtonActive(true)
+            message.textContent = 'Tracking aktif. Biarkan aplikasi tetap terbuka; layar dijaga tetap aktif jika didukung, sehingga baterai lebih cepat habis.'
+            await requestTrackingWakeLock()
         } catch (error) {
             if (trackingEnabled) {
                 stopLocationSharing(`GPS tidak tersedia: ${error.message}`)
             } else {
-                message.textContent = `Izin lokasi gagal: ${error.message}`
+                lastPositionSentAt = 0
+                setTrackingButtonActive(false)
+                message.textContent = `Berbagi lokasi belum aktif: ${error.message}`
             }
         } finally {
             button.disabled = false
