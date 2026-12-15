@@ -36,6 +36,24 @@
                 <span class="mt-5 inline-flex items-center gap-2 text-sm font-medium text-blue-600">Atur jam kerja <x-icon name="arrow-right" size="size-4" /></span>
             </a>
 
+            <a href="{{ route('settings.data-maintenance') }}" class="rounded-xl border border-gray-200 bg-white p-6 shadow-sm transition hover:border-blue-400 hover:shadow-md">
+                <div class="mb-4 flex size-12 items-center justify-center rounded-xl bg-slate-100 text-slate-700">
+                    <x-icon name="documents" size="size-6" />
+                </div>
+                <h2 class="font-semibold text-gray-900">Backup &amp; Penghapusan Data</h2>
+                <p class="mt-2 text-sm text-gray-500">Atur backup data dan file, masa penyimpanan, serta penghapusan riwayat absensi otomatis.</p>
+                <span class="mt-5 inline-flex items-center gap-2 text-sm font-medium text-blue-600">Atur backup data <x-icon name="arrow-right" size="size-4" /></span>
+            </a>
+
+            <a href="{{ route('settings.payroll') }}" class="rounded-xl border border-gray-200 bg-white p-6 shadow-sm transition hover:border-blue-400 hover:shadow-md">
+                <div class="mb-4 flex size-12 items-center justify-center rounded-xl bg-green-50 text-green-600">
+                    <x-icon name="payroll" size="size-6" />
+                </div>
+                <h2 class="font-semibold text-gray-900">Aturan Penggajian</h2>
+                <p class="mt-2 text-sm text-gray-500">Atur cutoff, uang makan, premi kehadiran, tunjangan, dan potongan gaji.</p>
+                <span class="mt-5 inline-flex items-center gap-2 text-sm font-medium text-blue-600">Atur penggajian <x-icon name="arrow-right" size="size-4" /></span>
+            </a>
+
             <a href="{{ route('settings.attendance-special') }}" class="rounded-xl border border-gray-200 bg-white p-6 shadow-sm transition hover:border-blue-400 hover:shadow-md">
                 <div class="mb-4 flex size-12 items-center justify-center rounded-xl bg-cyan-50 text-cyan-600">
                     <x-icon name="map-pin" size="size-6" />
@@ -50,7 +68,7 @@
                     <x-icon name="document" size="size-6" />
                 </div>
                 <h2 class="font-semibold text-gray-900">Dokumen Karyawan</h2>
-                <p class="mt-2 text-sm text-gray-500">Aktifkan KTP, lamaran kerja, jaminan, dan KK serta atur ukuran maksimum.</p>
+                <p class="mt-2 text-sm text-gray-500">Tambah jenis dokumen karyawan, atur status aktif, dan batas ukuran unggah.</p>
                 <span class="mt-5 inline-flex items-center gap-2 text-sm font-medium text-blue-600">Atur dokumen <x-icon name="arrow-right" size="size-4" /></span>
             </a>
             

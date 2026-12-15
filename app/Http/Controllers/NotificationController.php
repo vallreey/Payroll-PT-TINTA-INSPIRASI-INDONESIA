@@ -55,13 +55,22 @@ class NotificationController extends Controller
             'izin', 'cuti' => 'leaves.index',
             'gaji' => 'payroll.index',
             'tracking' => 'tracking.index',
+            'pengumuman' => 'announcements.index',
             default => 'dashboard',
         }, [], false);
         $targetUrl = $this->isLocalPath($notification->url) ? $notification->url : $fallbackUrl;
 
-        if ($this->isLegacyUnfilteredTarget($notification) && ($resolvedUrl = $this->resolveLegacyTargetUrl($notification, $request->user()))) {
-            $notification->update(['url' => $resolvedUrl]);
-            $targetUrl = $resolvedUrl;
+        $attendanceNeedsDate = $notification->tipe === 'absensi'
+            && $this->attendanceUrlNeedsDate($notification->url ?? '');
+        if ($this->isLegacyUnfilteredTarget($notification) || $attendanceNeedsDate) {
+            $resolvedUrl = $this->resolveLegacyTargetUrl($notification, $request->user());
+            if ($resolvedUrl) {
+                $notification->update(['url' => $resolvedUrl]);
+                $targetUrl = $resolvedUrl;
+            } elseif ($attendanceNeedsDate) {
+                $targetUrl = $this->attendanceUrlForNotificationDate($targetUrl, $notification);
+                $notification->update(['url' => $targetUrl]);
+            }
         }
 
         return redirect()->to($targetUrl);
@@ -78,6 +87,7 @@ class NotificationController extends Controller
             'cuti' => 'Cuti',
             'gaji' => 'Gaji',
             'tracking' => 'Lokasi',
+            'pengumuman' => 'Pengumuman',
         ];
 
         return [
@@ -112,6 +122,30 @@ class NotificationController extends Controller
                 'izin', 'cuti' => $path === route('leaves.index', [], false),
                 default => false,
             };
+    }
+
+    private function attendanceUrlNeedsDate(string $url): bool
+    {
+            if (! $this->isLocalPath($url) || parse_url($url, PHP_URL_PATH) !== route('attendance.index', [], false)) {
+                return false;
+            }
+
+            parse_str((string) parse_url($url, PHP_URL_QUERY), $query);
+            $date = $query['date'] ?? null;
+
+            if (! is_string($date) || ! preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $date, $matches)) {
+                return true;
+            }
+
+            return ! checkdate((int) $matches[2], (int) $matches[3], (int) $matches[1]);
+    }
+
+    private function attendanceUrlForNotificationDate(string $url, Notifikasi $notification): string
+    {
+            parse_str((string) parse_url($url, PHP_URL_QUERY), $query);
+            $query['date'] = $notification->created_at->toDateString();
+
+            return route('attendance.index', $query, false);
     }
 
     private function resolveLegacyTargetUrl(Notifikasi $notification, User $user): ?string

@@ -6,6 +6,14 @@ window.Alpine = Alpine
 Alpine.start()
 initializeProfilePhotoCropper()
 
+if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+        navigator.serviceWorker.register('/sw.js').catch((error) => {
+            console.error('Pendaftaran service worker gagal.', error)
+        })
+    }, { once: true })
+}
+
 function initializeStructureSearch() {
     const form = document.querySelector('[data-structure-search]')
     const input = form?.querySelector('input[name="q"]')

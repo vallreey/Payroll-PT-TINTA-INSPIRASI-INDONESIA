@@ -91,7 +91,7 @@ class AttendanceService
 
         $path = $this->storePhoto($photo, $now);
         $status = $this->statusFor($now);
-        $approvedOnTime = $status === 'hadir';
+        $approvedOnTime = $status === 'hadir' && WorkCalendar::settings()['auto_approve_on_time'];
 
         try {
             $attendance = DB::transaction(fn () => Attendance::create([
@@ -165,7 +165,7 @@ class AttendanceService
 
         $path = $this->storePhoto($photo, $now);
         $status = $this->statusFor($now);
-        $approvedOnTime = $status === 'hadir';
+        $approvedOnTime = $status === 'hadir' && WorkCalendar::settings()['auto_approve_on_time'];
 
         try {
             $attendance = DB::transaction(fn () => Attendance::create([

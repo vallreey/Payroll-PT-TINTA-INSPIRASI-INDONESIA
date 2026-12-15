@@ -124,9 +124,19 @@ class LocationTrackingTest extends TestCase
         Storage::disk('public')->assertExists($savedPhoto);
         Storage::disk('public')->assertMissing('profile/previous-photo.jpg');
 
+        $hrd = $this->makeEmployee('hrd');
+        $this->actingAs($hrd->user)
+            ->get(route('employees.photo', $employee, false))
+            ->assertOk()
+            ->assertHeader('content-type', 'image/jpeg')
+            ->assertHeader('cache-control', 'max-age=300, private');
+
         $this->getJson(route('tracking.data'))
             ->assertOk()
-            ->assertJsonPath('employees.0.photo', asset('storage/'.$savedPhoto));
+            ->assertJsonPath(
+                'employees.0.photo',
+                route('employees.photo', $employee, false).'?v='.substr(hash('sha256', $savedPhoto), 0, 12),
+            );
     }
 
     public function test_entering_an_assigned_location_geofence_notifies_its_assigner_once(): void
@@ -313,6 +323,12 @@ class LocationTrackingTest extends TestCase
             ->assertJsonPath('points.1.longitude', 109.2305)
             ->assertJsonPath('truncated', false);
         $this->assertArrayNotHasKey('isSimulated', $response->json('points.0'));
+
+        $this->actingAs($hrd->user)
+            ->getJson(route('tracking.history', $employee))
+            ->assertOk()
+            ->assertJsonPath('date', '2026-11-05')
+            ->assertJsonPath('total', 2);
 
         $this->actingAs($hrd->user)
             ->getJson(route('tracking.history', ['employee' => $employee, 'date' => '2026-02-31']))

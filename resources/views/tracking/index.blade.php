@@ -20,6 +20,9 @@
                 #tracking-map { min-height: 420px; height: clamp(420px, 55vh, 620px); }
                 #journey-map { min-height: 300px; height: 45vh; }
             }
+            @media (max-width: 1023px) {
+                #tracking-page .mobile-card-table tbody td { width: 100%; max-width: none; min-width: 0; }
+            }
             @media (max-width: 639px) {
                 #tracking-page .mobile-card-table tbody tr { padding: 0.25rem 0.75rem; }
                 #tracking-page .mobile-card-table tbody td { gap: 0.5rem; padding: 0.4rem 0 !important; }
@@ -142,8 +145,9 @@
                     @else
                         <div class="flex flex-wrap items-center gap-3 rounded-xl border border-[#DBEAFE] bg-[#EFF6FF] p-3">
                             <span class="size-2.5 rounded-full bg-[#2563EB]"></span>
-                            <p id="tracking-consent" class="flex-1 text-xs text-[#1E40AF]">Berbagi lokasi hanya berjalan jika Anda mengaktifkannya dan memberikan izin GPS.</p>
+                            <p id="tracking-consent" class="min-w-0 flex-1 text-xs text-[#1E40AF]">Tracking berjalan selama halaman aktif. Layar yang dijaga tetap aktif dapat menguras baterai; browser dapat membatasi GPS saat aplikasi ditutup.</p>
                             <button id="toggle-tracking" type="button" class="min-h-10 rounded-lg bg-[#1D4ED8] px-4 py-2 text-xs font-semibold text-white hover:bg-blue-800">Mulai berbagi lokasi</button>
+                            <button id="install-app" type="button" hidden class="min-h-10 rounded-lg border border-[#BFDBFE] bg-white px-4 py-2 text-xs font-semibold text-[#1D4ED8] hover:bg-blue-50">Pasang aplikasi</button>
                         </div>
                     @endif
                 </div>
@@ -181,7 +185,7 @@
         </section>
 
         <section class="grid min-w-0 items-start gap-4 sm:gap-5 xl:grid-cols-[minmax(0,1.7fr)_minmax(300px,.8fr)]">
-            <section class="sticky top-20 rounded-xl border border-[#E2E8F0] bg-white p-4 shadow-sm xl:order-2 xl:top-24 sm:p-5" aria-labelledby="detail-heading">
+            <section class="sticky top-20 z-10 rounded-xl border border-[#E2E8F0] bg-white p-4 shadow-sm xl:order-2 xl:top-24 sm:p-5" aria-labelledby="detail-heading">
                 <div class="flex items-center justify-between gap-3">
                     <div><h2 id="detail-heading" class="font-display text-base font-semibold text-[#1A1B23]">Detail lokasi</h2><p class="mt-0.5 text-xs text-[#64748B]">Karyawan yang dipilih</p></div>
                     <span id="detail-status" class="rounded-full border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-1 text-[10px] font-medium text-[#64748B]">Belum dipilih</span>
@@ -217,6 +221,17 @@
         </section>
     </div>
 
+    <dialog id="install-help-dialog" class="m-auto w-[min(92vw,28rem)] rounded-xl p-0 shadow-xl backdrop:bg-slate-900/50">
+        <div class="space-y-3 p-5">
+            <h2 class="font-display text-base font-semibold text-[#1A1B23]">Pasang aplikasi untuk akses lebih cepat</h2>
+            <p id="install-help-message" class="text-sm leading-relaxed text-[#434655]"></p>
+            <p class="text-xs leading-relaxed text-[#64748B]">Pemasangan membuat aplikasi tampil seperti aplikasi tersendiri, tetapi tidak dapat menjamin GPS tetap berjalan setelah aplikasi ditutup atau dihentikan sistem.</p>
+            <div class="flex justify-end">
+                <button id="close-install-help" type="button" class="min-h-10 rounded-lg bg-[#1D4ED8] px-4 text-xs font-semibold text-white hover:bg-blue-800">Mengerti</button>
+            </div>
+        </div>
+    </dialog>
+
     <div id="journey-dialog" class="fixed inset-0 z-[1100] hidden items-center justify-center bg-slate-900/50 p-3 sm:p-6" role="dialog" aria-modal="true" aria-labelledby="journey-dialog-title">
         <section class="flex max-h-[95vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
             <header class="flex items-start justify-between gap-4 border-b border-gray-100 px-4 py-4 sm:px-6">
@@ -241,7 +256,7 @@
                         <select id="journey-year" class="rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs text-gray-700 focus:border-blue-500 focus:outline-none"></select>
                     </div>
                     <button id="journey-today" type="button" class="rounded-lg border border-blue-100 px-3 py-2 text-xs font-medium text-blue-700 hover:bg-blue-50">Hari ini</button>
-                    <p id="history-status" class="ml-auto self-center text-[10px] text-gray-500" aria-live="polite">Pilih tanggal untuk memuat riwayat.</p>
+                    <p id="history-status" class="ml-auto self-center text-[10px] text-gray-500" aria-live="polite">Riwayat terbaru akan dimuat otomatis.</p>
                 </div>
 
                 <div class="grid items-start gap-4 lg:grid-cols-[minmax(0,1.55fr)_minmax(280px,.8fr)]">

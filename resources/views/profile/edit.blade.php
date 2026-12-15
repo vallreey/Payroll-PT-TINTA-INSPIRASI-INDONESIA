@@ -37,7 +37,7 @@
                         <img
                             id="foto-profil-preview"
                             @if ($user->foto_profil)
-                                src="{{ asset('storage/'.ltrim($user->foto_profil, '/')) }}"
+                                src="{{ route('profile.photo') }}"
                             @endif
                             alt="Pratinjau foto profil"
                             class="{{ $user->foto_profil ? 'size-full object-cover' : 'hidden size-full object-cover' }}"

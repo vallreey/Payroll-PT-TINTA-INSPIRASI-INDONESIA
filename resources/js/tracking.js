@@ -530,8 +530,10 @@ if (config && root) {
     let targetPoint = null
     let targetMarker = null
     let trackingWatchId = null
+    let trackingWakeLock = null
     let lastPositionSentAt = 0
     let trackingEnabled = false
+    let deferredInstallPrompt = null
     let placeSearchTimer = null
     let placeSearchRequest = 0
     let lastGeocodeRequestAt = 0
@@ -539,6 +541,7 @@ if (config && root) {
     let currentJourney = { points: [], visits: [], events: [], assignments: [], date: null, truncated: false }
     let selectedJourneyPoint = null
     let journeyRequestId = 0
+    let journeyDateSelected = false
     let pendingDestinationMoveId = null
     const geocodeCache = new Map()
 
@@ -699,18 +702,23 @@ if (config && root) {
             const coordinates = locationCoordinates
                 ? `${locationCoordinates[0].toFixed(5)}, ${locationCoordinates[1].toFixed(5)}`
                 : '-'
+            const initials = employee.name.split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase()
+            const photoFallback = `<span class="grid size-6 shrink-0 place-items-center rounded-full bg-blue-100 text-[10px] font-semibold text-blue-700 sm:size-9 sm:text-xs" aria-hidden="true">${escapeHtml(initials)}</span>`
             const photo = employee.photo
-                ? `<img src="${escapeHtml(employee.photo)}" alt="" class="size-6 rounded-full object-cover sm:size-9">`
-                : `<span class="grid size-6 place-items-center rounded-full bg-blue-100 text-[10px] font-semibold text-blue-700 sm:size-9 sm:text-xs">${escapeHtml(employee.name.slice(0, 1))}</span>`
+                ? `<span class="relative grid size-6 shrink-0 sm:size-9">${photoFallback}<img src="${escapeHtml(employee.photo)}" alt="" data-profile-photo class="absolute inset-0 size-full rounded-full object-cover"></span>`
+                : photoFallback
 
             return `<tr data-select-employee="${employee.id}" tabindex="0" role="button" aria-label="Pilih karyawan ${escapeHtml(employee.name)}" aria-pressed="${String(employee.id) === String(selectedEmployeeId)}" class="cursor-pointer outline-none transition-colors hover:bg-blue-50/70 focus-visible:bg-blue-50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500 ${String(employee.id) === String(selectedEmployeeId) ? 'bg-blue-50/70' : ''}">
-                <td data-label="Karyawan" class="w-[45%] px-2 py-2 sm:w-auto sm:px-5 sm:py-3"><span class="flex items-center gap-2 text-left">${photo}<span class="min-w-0"><span class="block max-w-[72px] truncate font-medium text-gray-900 sm:max-w-none">${escapeHtml(employee.name)}</span><span class="block truncate text-[9px] text-gray-500 sm:text-[10px]">Karyawan</span></span></span></td>
-                <td data-label="Divisi" class="w-[25%] max-w-[72px] truncate px-2 py-2 text-gray-600 sm:w-auto sm:max-w-none sm:px-3 sm:py-3">${escapeHtml(employee.department)}</td>
-                <td data-label="Lokasi" class="w-[30%] px-2 py-2 sm:w-auto sm:px-3 sm:py-3"><span class="block max-w-[90px] truncate text-gray-800 sm:max-w-[130px]">${escapeHtml(locationName)}</span><span class="hidden text-[10px] text-gray-500 sm:block">${escapeHtml(coordinates)}</span></td>
+                <td data-label="Karyawan" class="w-[45%] px-2 py-2 sm:w-auto sm:px-5 sm:py-3"><span class="flex min-w-0 flex-1 items-center gap-2 text-left">${photo}<span class="min-w-0 flex-1"><span class="block break-words font-medium text-gray-900">${escapeHtml(employee.name)}</span><span class="block truncate text-[9px] text-gray-500 sm:text-[10px]">Karyawan</span></span></span></td>
+                <td data-label="Divisi" class="w-[25%] px-2 py-2 text-gray-600 sm:w-auto sm:px-3 sm:py-3"><span class="min-w-0 flex-1 break-words">${escapeHtml(employee.department)}</span></td>
+                <td data-label="Lokasi" class="w-[30%] px-2 py-2 sm:w-auto sm:px-3 sm:py-3"><span class="min-w-0 flex-1"><span class="block break-words text-gray-800">${escapeHtml(locationName)}</span><span class="hidden break-words text-[10px] text-gray-500 sm:block">${escapeHtml(coordinates)}</span></span></td>
                 <td data-label="Status" class="hidden px-3 py-3 sm:table-cell">${statusBadge(employee)}</td>
                 <td data-label="Update" class="hidden whitespace-nowrap px-3 py-3 text-gray-600 sm:table-cell"><span class="block">${formatTime(employee.location?.updatedAt)}</span><span class="text-[10px] text-gray-400">${relativeTime(employee.location?.updatedAt)}</span></td>
             </tr>`
         }).join('')
+        elements.employeeList.querySelectorAll('[data-profile-photo]').forEach((image) => {
+            image.addEventListener('error', () => image.remove(), { once: true })
+        })
 
         elements.activityList.innerHTML = employees
             .filter((employee) => employee.location)
@@ -931,6 +939,16 @@ if (config && root) {
         elements.journeyYear.value = String(currentYear)
     }
 
+    const setJourneyDate = (date) => {
+        const [year, month, day] = date.split('-').map(Number)
+        if (![...elements.journeyYear.options].some((option) => Number(option.value) === year)) {
+            elements.journeyYear.add(new Option(String(year), String(year)))
+        }
+        elements.journeyYear.value = String(year)
+        elements.journeyMonth.value = String(month)
+        elements.journeyDay.value = String(day)
+    }
+
     const clampJourneyDay = () => {
         const daysInMonth = new Date(
             Number(elements.journeyYear.value),
@@ -943,6 +961,7 @@ if (config && root) {
     }
 
     const changeJourneyDate = () => {
+        journeyDateSelected = true
         clampJourneyDay()
         loadHistory()
     }
@@ -1120,10 +1139,13 @@ if (config && root) {
         }
         MapController.setJourney([], [], null, [])
         elements.historyStatus.textContent = 'Memuat riwayat lokasi…'
-        const params = new URLSearchParams({ date: selectedDate() })
+        const params = new URLSearchParams()
+        if (journeyDateSelected) params.set('date', selectedDate())
+        const query = params.toString()
         try {
-            const response = await request(`${config.routes.historyPrefix}${employee.id}/history?${params}`)
+            const response = await request(`${config.routes.historyPrefix}${employee.id}/history${query ? `?${query}` : ''}`)
             if (requestId !== journeyRequestId) return
+            setJourneyDate(response.date)
             renderJourney(response.points, response.date, response.truncated, response.assignments ?? [])
             if (fitRoute && (response.points.length || response.assignments?.length)) {
                 window.requestAnimationFrame(() => {
@@ -1495,6 +1517,7 @@ if (config && root) {
     elements.journeyYear.addEventListener('change', changeJourneyDate)
     document.getElementById('journey-today').addEventListener('click', () => {
         const today = new Date()
+        journeyDateSelected = true
         elements.journeyDay.value = String(today.getDate())
         elements.journeyMonth.value = String(today.getMonth() + 1)
         elements.journeyYear.value = String(today.getFullYear())
@@ -1709,11 +1732,58 @@ if (config && root) {
     })
     document.addEventListener('fullscreenchange', updateFullscreenState)
 
+    const releaseTrackingWakeLock = async () => {
+        if (!trackingWakeLock) return
+        const wakeLock = trackingWakeLock
+        trackingWakeLock = null
+        try {
+            await wakeLock.release()
+        } catch (error) {
+            console.error('Layar tetap aktif tidak dapat dihentikan.', error)
+        }
+    }
+
+    const requestTrackingWakeLock = async () => {
+        if (!trackingEnabled || document.hidden || !navigator.wakeLock) return false
+        try {
+            trackingWakeLock = await navigator.wakeLock.request('screen')
+            trackingWakeLock.addEventListener('release', () => {
+                if (trackingWakeLock?.released) trackingWakeLock = null
+            }, { once: true })
+            return true
+        } catch (error) {
+            console.warn('Screen Wake Lock tidak tersedia.', error)
+            return false
+        }
+    }
+
+    const sendLocation = async (position) => {
+        const now = Date.now()
+        if (now - lastPositionSentAt < 10000) return
+        lastPositionSentAt = now
+        const point = [position.coords.latitude, position.coords.longitude]
+        MapController.setVehicle(point)
+        try {
+            await request(config.routes.position, {
+                method: 'POST',
+                body: JSON.stringify({
+                    latitude: point[0],
+                    longitude: point[1],
+                    accuracy: position.coords.accuracy,
+                }),
+            })
+            await refreshTracking()
+        } catch (error) {
+            document.getElementById('tracking-consent').textContent = `Lokasi belum terkirim: ${error.message}`
+        }
+    }
+
     const stopLocationSharing = (statusMessage) => {
         if (trackingWatchId !== null) navigator.geolocation.clearWatch(trackingWatchId)
         trackingWatchId = null
         trackingEnabled = false
         lastPositionSentAt = 0
+        releaseTrackingWakeLock()
         const button = document.getElementById('toggle-tracking')
         button.textContent = 'Mulai berbagi lokasi'
         button.classList.remove('bg-red-600')
@@ -1732,31 +1802,14 @@ if (config && root) {
         button.disabled = true
         message.textContent = 'Meminta izin lokasi dari browser…'
         try {
-            await LocationAPI.getCurrentPosition()
+            const initialPosition = await LocationAPI.getCurrentPosition()
             trackingEnabled = true
             button.textContent = 'Hentikan berbagi lokasi'
             button.classList.replace('bg-blue-600', 'bg-red-600')
-            message.textContent = 'Lokasi dibagikan selama halaman ini terbuka. Anda dapat menghentikannya kapan saja.'
-            trackingWatchId = LocationAPI.watchPosition(async (position) => {
-                const now = Date.now()
-                if (now - lastPositionSentAt < 10000) return
-                lastPositionSentAt = now
-                const point = [position.coords.latitude, position.coords.longitude]
-                MapController.setVehicle(point)
-                try {
-                    await request(config.routes.position, {
-                        method: 'POST',
-                        body: JSON.stringify({
-                            latitude: point[0],
-                            longitude: point[1],
-                            accuracy: position.coords.accuracy,
-                        }),
-                    })
-                    await refreshTracking()
-                } catch (error) {
-                    message.textContent = `Lokasi belum terkirim: ${error.message}`
-                }
-            }, (error) => {
+            message.textContent = 'Tracking aktif. Biarkan aplikasi tetap terbuka; layar dijaga tetap aktif jika didukung, sehingga baterai lebih cepat habis.'
+            await requestTrackingWakeLock()
+            await sendLocation(initialPosition)
+            trackingWatchId = LocationAPI.watchPosition(sendLocation, (error) => {
                 stopLocationSharing(`GPS tidak tersedia: ${error.message}`)
             })
         } catch (error) {
@@ -1770,6 +1823,62 @@ if (config && root) {
         }
     })
 
+    document.addEventListener('visibilitychange', async () => {
+        if (!trackingEnabled) return
+        const message = document.getElementById('tracking-consent')
+        if (document.hidden) {
+            message.textContent = 'Tracking aktif, tetapi browser dapat membatasi GPS di latar belakang. Jangan tutup aplikasi; layar dapat tetap menyala saat halaman aktif.'
+            return
+        }
+
+        message.textContent = 'Aplikasi aktif kembali; melanjutkan tracking lokasi…'
+        await requestTrackingWakeLock()
+        try {
+            await sendLocation(await LocationAPI.getCurrentPosition({ maximumAge: 0 }))
+        } catch (error) {
+            message.textContent = `GPS tidak tersedia setelah kembali ke aplikasi: ${error.message}`
+        }
+    })
+
+    const installButton = document.getElementById('install-app')
+    const installHelpDialog = document.getElementById('install-help-dialog')
+    const installHelpMessage = document.getElementById('install-help-message')
+    const isIosDevice = /iPad|iPhone|iPod/.test(navigator.userAgent)
+        || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+    if (installButton && !window.matchMedia('(display-mode: standalone)').matches && !navigator.standalone) {
+        if (isIosDevice) installButton.hidden = false
+        window.addEventListener('beforeinstallprompt', (event) => {
+            event.preventDefault()
+            deferredInstallPrompt = event
+            installButton.hidden = false
+        })
+        window.addEventListener('appinstalled', () => {
+            deferredInstallPrompt = null
+            installButton.hidden = true
+        })
+        installButton.addEventListener('click', async () => {
+            if (deferredInstallPrompt) {
+                const installPrompt = deferredInstallPrompt
+                deferredInstallPrompt = null
+                try {
+                    await installPrompt.prompt()
+                    const choice = await installPrompt.userChoice
+                    if (choice.outcome === 'accepted') installButton.hidden = true
+                } catch (error) {
+                    installHelpMessage.textContent = `Pemasangan gagal: ${error.message}`
+                    installHelpDialog.showModal()
+                }
+                return
+            }
+
+            installHelpMessage.textContent = isIosDevice
+                ? 'Di Safari, tekan tombol Bagikan, lalu pilih “Tambahkan ke Layar Utama”.'
+                : 'Gunakan menu browser lalu pilih “Instal aplikasi” atau “Tambahkan ke layar utama”.'
+            installHelpDialog.showModal()
+        })
+        document.getElementById('close-install-help').addEventListener('click', () => installHelpDialog.close())
+    }
+
     renderPlaces()
     renderEmployees()
     if (selectedEmployeeId) selectEmployee(selectedEmployeeId, focusRequestedEmployee)
@@ -1782,6 +1891,7 @@ if (config && root) {
     window.setInterval(() => refreshTracking(), 10000)
     window.addEventListener('beforeunload', () => {
         if (trackingWatchId !== null) navigator.geolocation.clearWatch(trackingWatchId)
+        releaseTrackingWakeLock()
         MapController.destroy()
     })
 }

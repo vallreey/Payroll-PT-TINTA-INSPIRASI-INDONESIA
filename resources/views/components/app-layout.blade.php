@@ -2,7 +2,7 @@
 @php
     $user = auth()->user();
     $userPhoto = $user->foto_profil
-        ? asset('storage/'.ltrim($user->foto_profil, '/'))
+        ? route('profile.photo')
         : $user->employee?->photo_url;
 
     // 'route' = nama route. Menu yang route-nya belum dibuat tampil nonaktif,
@@ -14,6 +14,7 @@
         ['label' => 'Penggajian',         'icon' => 'payroll',    'image' => 'PenggajianIcon.png',         'route' => 'payroll.index',    'permission' => 'payroll.view'],
         ['label' => 'Izin & Cuti',        'icon' => 'leave',      'image' => 'IzinCutiIcon.png',           'route' => 'leaves.index',     'permission' => 'leaves.view'],
         ['label' => 'Tracking Lokasi',    'icon' => 'tracking',   'image' => 'TrackingLokasiIcon.png',     'route' => 'tracking.index',   'permission' => 'tracking.view'],
+        ['label' => 'Pengumuman',         'icon' => 'documents',  'image' => 'DashboardIcon.png',         'route' => 'announcements.index', 'roles' => null],
         ['label' => 'Manajemen Pengguna', 'icon' => 'users',      'image' => 'ManajemenPenggunaIcon.png', 'route' => 'users.index',      'roles' => ['super_admin']],
         ['label' => 'Pengaturan',         'icon' => 'settings',   'image' => 'SettingsIcon.png',           'route' => 'settings.index',   'roles' => null],
     ];
@@ -29,8 +30,13 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="csrf-token" content="{{ csrf_token() }}">
+    <meta name="theme-color" content="#1D4ED8">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="Payroll Tinta">
     <title>{{ $title }} - PT. Tinta Inspirasi Indonesia</title>
     <link rel="icon" type="image/png" href="{{ asset('images/logoPT.png') }}">
+    <link rel="manifest" href="{{ asset('manifest.webmanifest') }}">
+    <link rel="apple-touch-icon" href="{{ asset('images/app-icon-192.png') }}">
     @stack('styles')
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>

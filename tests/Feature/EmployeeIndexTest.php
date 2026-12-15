@@ -2,11 +2,9 @@
 
 namespace Tests\Feature;
 
-use App\Models\Employee;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Concerns\CreatesAttendanceData;
 use Tests\TestCase;
-use ZipArchive;
 
 /** Halaman daftar Karyawan: akses, jangkauan data, ringkasan, filter, dan ekspor. */
 class EmployeeIndexTest extends TestCase
@@ -17,13 +15,8 @@ class EmployeeIndexTest extends TestCase
     // Isi sheet pertama dari respons .xlsx
     private function sheetXml($response): string
     {
-        $path = tempnam(sys_get_temp_dir(), 'x');
-        file_put_contents($path, $response->baseResponse->getContent());
-        $zip = new ZipArchive();
-        $this->assertTrue($zip->open($path) === true);
-        $xml = (string) $zip->getFromName('xl/worksheets/sheet1.xml');
-        $zip->close();
-        @unlink($path);
+        $xml = $response->baseResponse->getContent();
+        $this->assertStringStartsWith("PK\x03\x04", $xml);
 
         return $xml;
     }
@@ -131,6 +124,9 @@ class EmployeeIndexTest extends TestCase
         $xml = $this->sheetXml($response);
         $this->assertStringContainsString('Andi Tetap', $xml);
         $this->assertStringContainsString('Permanent', $xml);
+        $this->assertStringContainsString('Status: Permanent', $xml);
+        $this->assertStringContainsString('<autoFilter ref=', $xml);
+        $this->assertStringContainsString('PT. Tinta Inspirasi Indonesia', $xml);
         $this->assertStringNotContainsString('Budi Kontrak', $xml);
         $this->assertStringNotContainsString('7654321', $xml, 'gaji tidak boleh ikut diekspor');
         $this->assertStringNotContainsString('1234567890', $xml, 'rekening tidak boleh ikut diekspor');
@@ -146,7 +142,8 @@ class EmployeeIndexTest extends TestCase
         $this->assertStringContainsString('Anak Buah', $xml);
         $this->assertStringNotContainsString('Orang Lain', $xml);
 
-        $this->actingAs($boss->user)->get(route('employees.export.print'))->assertOk()->assertSee('Daftar Karyawan')->assertSee('Anak Buah');
+        $this->actingAs($boss->user)->get(route('employees.export.print'))->assertOk()
+            ->assertSee('Daftar Karyawan')->assertSee('Anak Buah')->assertSee('PT. Tinta Inspirasi Indonesia');
 
         $staff = $this->makeEmployee('karyawan');
         $this->actingAs($staff->user)->get(route('employees.export.xlsx'))->assertForbidden();

@@ -36,6 +36,7 @@ class Employee extends Model
         'tanggal_lahir',
         'status_kepegawaian',
         'gaji_pokok',
+        'payroll_components',
         'sisa_cuti',
         'kuota_cuti_tahunan',
         'tahun_kuota_cuti',
@@ -52,6 +53,7 @@ class Employee extends Model
             'tanggal_lahir' => 'date',
             'tanggal_masuk' => 'date',
             'gaji_pokok' => 'decimal:2',
+            'payroll_components' => 'array',
             'sisa_cuti' => 'integer',
             'kuota_cuti_tahunan' => 'integer',
             'tahun_kuota_cuti' => 'integer',
@@ -173,13 +175,15 @@ class Employee extends Model
 
     // ================= Accessor =================
 
-    // URL foto profil (tbl_pengguna.foto_profil, disk public; jalankan `php artisan storage:link`).
+    // URL foto profil disajikan lewat Laravel agar tidak bergantung pada storage symlink server.
     protected function photoUrl(): Attribute
     {
         return Attribute::get(function () {
             $path = $this->user?->foto_profil;
 
-            return $path ? asset('storage/'.ltrim($path, '/')) : null;
+            return $path
+                ? route('employees.photo', ['employee' => $this->getKey()], false).'?v='.substr(hash('sha256', $path), 0, 12)
+                : null;
         });
     }
 }

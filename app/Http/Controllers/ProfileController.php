@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Employee;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -9,6 +10,7 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
 use Illuminate\View\View;
 use RuntimeException;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ProfileController extends Controller
 {
@@ -17,6 +19,31 @@ class ProfileController extends Controller
         $user = $request->user()->load('employee.department', 'employee.supervisor');
 
         return view('profile.edit', compact('user'));
+    }
+
+    public function photo(Request $request): StreamedResponse
+    {
+        return $this->profilePhotoResponse($request->user()->foto_profil, 'private, no-store');
+    }
+
+    public function employeePhoto(Employee $employee): StreamedResponse
+    {
+        return $this->profilePhotoResponse($employee->user?->foto_profil, 'private, max-age=300');
+    }
+
+    private function profilePhotoResponse(?string $path, string $cacheControl): StreamedResponse
+    {
+        abort_unless(
+            is_string($path)
+                && preg_match('/\Aprofile\/[A-Za-z0-9._-]+\.(?:jpe?g|png|webp)\z/i', $path) === 1
+                && Storage::disk('public')->exists($path),
+            404
+        );
+
+        return Storage::disk('public')->response($path, null, [
+            'Cache-Control' => $cacheControl,
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
     }
 
     // Memperbarui informasi profil

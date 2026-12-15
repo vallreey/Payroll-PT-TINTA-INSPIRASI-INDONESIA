@@ -207,6 +207,116 @@ class EmployeeManageTest extends TestCase
         $this->assertCount(2, $employee->fresh()->documents);
     }
 
+    public function test_document_type_settings_can_add_edit_disable_and_remove_custom_types(): void
+    {
+        $admin = $this->makeEmployee('super_admin');
+        $this->actingAs($admin->user)->get(route('settings.employee-documents'))
+            ->assertOk()
+            ->assertSee('KTP')
+            ->assertSee('Tambah jenis dokumen');
+
+        $documents = [
+            'ktp' => ['label' => 'KTP', 'enabled' => '1', 'max_mb' => '4'],
+            'lamaran' => ['label' => 'Lamaran Kerja', 'enabled' => '1', 'max_mb' => '4'],
+            'jaminan_bpkb' => ['label' => 'BPKB Kendaraan', 'enabled' => '1', 'max_mb' => '6'],
+            'jaminan_ijazah' => ['label' => 'Jaminan Ijazah', 'enabled' => '1', 'max_mb' => '4'],
+            'kk' => ['label' => 'Kartu Keluarga', 'enabled' => '1', 'max_mb' => '4'],
+            'sertifikat' => ['label' => 'Sertifikat Keahlian', 'enabled' => '1', 'max_mb' => '8'],
+        ];
+        $this->actingAs($admin->user)->put(route('settings.employee-documents.update'), ['documents' => $documents])
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+
+        $saved = PengaturanAplikasi::getValue('employee_document_settings');
+        $this->assertSame('BPKB Kendaraan', $saved['jaminan_bpkb']['label']);
+        $this->assertSame(6, $saved['jaminan_bpkb']['max_mb']);
+        $this->assertSame('Sertifikat Keahlian', $saved['sertifikat']['label']);
+
+        unset($documents['sertifikat']);
+        $documents['jaminan_bpkb']['enabled'] = '0';
+        $this->actingAs($admin->user)->put(route('settings.employee-documents.update'), ['documents' => $documents])
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+
+        $saved = PengaturanAplikasi::getValue('employee_document_settings');
+        $this->assertArrayNotHasKey('sertifikat', $saved);
+        $this->assertFalse($saved['jaminan_bpkb']['enabled']);
+    }
+
+    public function test_document_type_keys_cannot_collide_with_employee_fields(): void
+    {
+        $admin = $this->makeEmployee('super_admin');
+        $documents = [
+            'ktp' => ['label' => 'KTP', 'enabled' => '1', 'max_mb' => '4'],
+            'nik' => ['label' => 'Nomor Identitas', 'enabled' => '1', 'max_mb' => '4'],
+        ];
+
+        $this->actingAs($admin->user)->put(route('settings.employee-documents.update'), ['documents' => $documents])
+            ->assertSessionHasErrors('documents');
+        $this->assertArrayNotHasKey('nik', PengaturanAplikasi::getValue('employee_document_settings', []));
+    }
+
+    public function test_custom_document_upload_validation_replacement_and_removal_keep_old_files_safe(): void
+    {
+        $hrd = $this->makeEmployee('hrd');
+        $settings = [
+            'ktp' => ['enabled' => true, 'max_mb' => 4],
+            'lamaran' => ['enabled' => true, 'max_mb' => 4],
+            'jaminan_bpkb' => ['enabled' => true, 'max_mb' => 4],
+            'jaminan_ijazah' => ['enabled' => true, 'max_mb' => 4],
+            'kk' => ['enabled' => true, 'max_mb' => 4],
+            'sertifikat' => ['label' => 'Sertifikat Keahlian', 'enabled' => true, 'max_mb' => 1],
+        ];
+        PengaturanAplikasi::setValue('employee_document_settings', $settings);
+
+        $this->actingAs($hrd->user)->post(route('employees.store'), $this->payload([
+            'sertifikat' => UploadedFile::fake()->create('terlalu-besar.pdf', 1025, 'application/pdf'),
+        ]))->assertSessionHasErrors('sertifikat');
+        $this->assertNull(Employee::where('nik', 'E-2026-001')->first());
+
+        $this->actingAs($hrd->user)->post(route('employees.store'), $this->payload([
+            'sertifikat' => UploadedFile::fake()->create('sertifikat.pdf', 100, 'application/pdf'),
+        ]))->assertSessionHasNoErrors();
+        $employee = Employee::where('nik', 'E-2026-001')->firstOrFail();
+        $document = $employee->documents()->where('type_key', 'sertifikat')->firstOrFail();
+        $firstPath = $document->path_file;
+        $this->assertSame('Sertifikat Keahlian', $document->jenis_dokumen);
+        $this->assertStringStartsWith('karyawan/dokumen/sertifikat/', $firstPath);
+        Storage::disk('local')->assertExists($firstPath);
+
+        $this->actingAs($hrd->user)->put(route('employees.update', $employee), [
+            'nama_lengkap' => $employee->nama_lengkap,
+            'nik' => $employee->nik,
+            'status_kepegawaian' => 'tetap',
+            'sertifikat' => UploadedFile::fake()->create('sertifikat-baru.pdf', 100, 'application/pdf'),
+        ])->assertSessionHasNoErrors();
+        $document = $employee->fresh()->documents()->where('type_key', 'sertifikat')->firstOrFail();
+        Storage::disk('local')->assertMissing($firstPath);
+        Storage::disk('local')->assertExists($document->path_file);
+        $this->assertSame(1, $employee->fresh()->documents()->where('type_key', 'sertifikat')->count());
+
+        $settings['sertifikat']['enabled'] = false;
+        PengaturanAplikasi::setValue('employee_document_settings', $settings);
+        $inactivePath = $document->path_file;
+        $this->actingAs($hrd->user)->put(route('employees.update', $employee), [
+            'nama_lengkap' => $employee->nama_lengkap,
+            'nik' => $employee->nik,
+            'status_kepegawaian' => 'tetap',
+            'sertifikat' => UploadedFile::fake()->create('ignored.pdf', 100, 'application/pdf'),
+        ])->assertSessionHasNoErrors();
+        $this->assertSame($inactivePath, $employee->fresh()->documents()->where('type_key', 'sertifikat')->value('path_file'));
+
+        unset($settings['sertifikat']);
+        PengaturanAplikasi::setValue('employee_document_settings', $settings);
+        Storage::disk('local')->assertExists($inactivePath);
+        $storedDocument = $employee->fresh()->documents()->where('type_key', 'sertifikat')->firstOrFail();
+        $this->actingAs($hrd->user)->get(route('employees.document', [$employee, $storedDocument]))
+            ->assertOk();
+        $this->actingAs($hrd->user)->get(route('employees.show', $employee))
+            ->assertOk()
+            ->assertSee('Sertifikat Keahlian');
+    }
+
     public function test_update_changes_data_replaces_ktp_and_never_touches_account_or_role(): void
     {
         $hrd = $this->makeEmployee('hrd');

@@ -3,9 +3,9 @@
 namespace App\Http\Requests;
 
 use App\Models\Employee;
-use App\Models\PengaturanAplikasi;
 use App\Models\User;
 use App\Models\UserRole;
+use App\Support\EmployeeDocumentTypes;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
@@ -30,16 +30,32 @@ class EmployeeRequest extends FormRequest
             : Gate::allows('create', Employee::class);
     }
 
+    protected function prepareForValidation(): void
+    {
+        if ($this->boolean('payroll_components_present') && ! $this->has('payroll_components')) {
+            $this->merge(['payroll_components' => []]);
+        }
+
+        $components = $this->input('payroll_components');
+        if (! is_array($components)) {
+            return;
+        }
+
+        foreach ($components as &$component) {
+            if (is_array($component) && is_array($component['rules'] ?? null)) {
+                usort($component['rules'], fn ($a, $b) => (int) (is_array($a) ? ($a['count'] ?? 0) : 0)
+                    <=> (int) (is_array($b) ? ($b['count'] ?? 0) : 0));
+            }
+        }
+        unset($component);
+
+        $this->merge(['payroll_components' => $components]);
+    }
+
     public function rules(): array
     {
         $target = $this->target();
-        $documentSettings = PengaturanAplikasi::getValue('employee_document_settings', [
-            'ktp' => ['enabled' => true, 'max_mb' => 4],
-            'lamaran' => ['enabled' => true, 'max_mb' => 4],
-            'jaminan_bpkb' => ['enabled' => true, 'max_mb' => 4],
-            'jaminan_ijazah' => ['enabled' => true, 'max_mb' => 4],
-            'kk' => ['enabled' => true, 'max_mb' => 4],
-        ]);
+        $documentSettings = EmployeeDocumentTypes::settings();
 
         $rules = [
             'nik' => ['required', 'string', 'max:20', 'regex:/^[A-Za-z0-9.\-\/]+$/',
@@ -57,21 +73,32 @@ class EmployeeRequest extends FormRequest
             'sisa_cuti' => ['nullable', 'integer', 'min:0', 'max:365'],
             'kuota_cuti_tahunan' => ['nullable', 'integer', 'min:0', 'max:365'],
             'gaji_pokok' => ['nullable', 'numeric', 'min:0', 'max:9999999999999'],
+            'payroll_components_present' => ['sometimes', 'accepted'],
+            'payroll_components' => ['sometimes', 'array', 'max:30'],
+            'payroll_components.*.key' => ['required', 'string', 'max:50', 'regex:/^[a-z0-9_-]+$/', 'distinct'],
+            'payroll_components.*.name' => ['required', 'string', 'max:80'],
+            'payroll_components.*.category' => ['required', Rule::in(['earning', 'deduction'])],
+            'payroll_components.*.type' => ['required', Rule::in(['monthly', 'per_period', 'attendance'])],
+            'payroll_components.*.amount' => ['nullable', 'numeric', 'min:0', 'max:9999999999999'],
+            'payroll_components.*.period' => ['nullable', 'date_format:Y-m'],
+            'payroll_components.*.attendance_metric' => ['nullable', Rule::in(['late', 'absence'])],
+            'payroll_components.*.rules' => ['nullable', 'array', 'max:30'],
+            'payroll_components.*.rules.*.count' => ['required', 'integer', 'between:1,365', 'distinct'],
+            'payroll_components.*.rules.*.amount' => ['required', 'numeric', 'min:0', 'max:9999999999999'],
             'nama_bank' => ['nullable', 'string', 'max:100'],
             'no_rekening' => ['nullable', 'string', 'max:50', 'regex:/^[0-9\-\s]+$/'],
             'nama_pemilik_rekening' => ['nullable', 'string', 'max:150'],
         ];
-        $documentFields = [
-            'dokumen_ktp' => 'ktp',
-            'lamaran' => 'lamaran',
-            'jaminan_bpkb' => 'jaminan_bpkb',
-            'jaminan_ijazah' => 'jaminan_ijazah',
-            'kk' => 'kk',
-        ];
+        $documentFields = ['dokumen_ktp' => 'ktp'];
+        foreach (array_keys($documentSettings) as $key) {
+            if ($key !== 'ktp') {
+                $documentFields[$key] = $key;
+            }
+        }
         foreach ($documentFields as $field => $settingKey) {
-            $setting = (array) ($documentSettings[$settingKey] ?? ['enabled' => true, 'max_mb' => 4]);
-            if (($setting['enabled'] ?? true)) {
-                $rules[$field] = ['nullable', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:'.((int) ($setting['max_mb'] ?? 4) * 1024)];
+            $setting = $documentSettings[$settingKey];
+            if ($setting['enabled']) {
+                $rules[$field] = ['nullable', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:'.($setting['max_mb'] * 1024)];
             }
         }
 
@@ -124,9 +151,10 @@ class EmployeeRequest extends FormRequest
             function (Validator $validator) {
                 $target = $this->target();
                 $bossId = (int) $this->input('id_atasan');
+                $documentSettings = EmployeeDocumentTypes::settings();
 
                 if (! Gate::allows('viewSensitive', Employee::class)) {
-                    $sensitiveFields = ['gaji_pokok', 'nama_bank', 'no_rekening', 'nama_pemilik_rekening'];
+                    $sensitiveFields = ['gaji_pokok', 'payroll_components', 'payroll_components_present', 'nama_bank', 'no_rekening', 'nama_pemilik_rekening'];
                     foreach ($sensitiveFields as $field) {
                         if ($this->exists($field)) {
                             $validator->errors()->add($field, 'Anda tidak memiliki izin untuk mengubah data sensitif.');
@@ -136,9 +164,34 @@ class EmployeeRequest extends FormRequest
                     if ($this->hasFile('dokumen_ktp')) {
                         $validator->errors()->add('dokumen_ktp', 'Anda tidak memiliki izin untuk mengubah dokumen sensitif.');
                     }
-                    foreach (['lamaran', 'jaminan_bpkb', 'jaminan_ijazah', 'kk'] as $documentField) {
+                    foreach (array_keys($documentSettings) as $documentField) {
+                        if ($documentField === 'ktp') {
+                            continue;
+                        }
                         if ($this->hasFile($documentField)) {
                             $validator->errors()->add($documentField, 'Anda tidak memiliki izin untuk mengubah dokumen sensitif.');
+                        }
+                    }
+                }
+
+                foreach ((array) $this->input('payroll_components', []) as $index => $component) {
+                    if (! is_array($component)) {
+                        continue;
+                    }
+
+                    $type = $component['type'] ?? null;
+                    if (in_array($type, ['monthly', 'per_period'], true) && ! is_numeric($component['amount'] ?? null)) {
+                        $validator->errors()->add("payroll_components.$index.amount", 'Isi nominal untuk komponen ini.');
+                    }
+                    if ($type === 'per_period' && empty($component['period'])) {
+                        $validator->errors()->add("payroll_components.$index.period", 'Pilih periode berlakunya nominal ini.');
+                    }
+                    if ($type === 'attendance') {
+                        if (! in_array($component['attendance_metric'] ?? null, ['late', 'absence'], true)) {
+                            $validator->errors()->add("payroll_components.$index.attendance_metric", 'Pilih dasar ambang kehadiran.');
+                        }
+                        if (empty($component['rules']) || ! is_array($component['rules'])) {
+                            $validator->errors()->add("payroll_components.$index.rules", 'Tambahkan minimal satu ambang kehadiran.');
                         }
                     }
                 }

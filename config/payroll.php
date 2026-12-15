@@ -19,14 +19,10 @@ return [
     |--------------------------------------------------------------------------
     | Komponen gaji
     |--------------------------------------------------------------------------
-    | tunjangan_tetap : nominal tunjangan per bulan untuk semua karyawan (rupiah).
-    | pph21_rate / bpjs_tk_rate / bpjs_kes_rate : persentase dari gaji pokok (bukan tarif resmi!).
-    |   Bawaan 0 sehingga slip menampilkan 0 sampai tarif sesuai regulasi terbaru diisi.
+    | Komponen tambahan dan aturan potongan dikelola melalui Pengaturan > Aturan Penggajian.
+    | tunjangan_tetap dipertahankan untuk membaca konfigurasi lama pada instalasi yang sudah ada.
     */
     'tunjangan_tetap' => (float) env('PAYROLL_TUNJANGAN_TETAP', 0),
-    'pph21_rate' => (float) env('PAYROLL_PPH21_RATE', 0),
-    'bpjs_tk_rate' => (float) env('PAYROLL_BPJS_TK_RATE', 0),
-    'bpjs_kes_rate' => (float) env('PAYROLL_BPJS_KES_RATE', 0),
 
     // Jenis izin/cuti yang ikut memotong gaji seperti alpha. Bawaan: tidak ada (izin/cuti/sakit disetujui tidak dipotong).
     'deduct_leave_types' => array_values(array_filter(explode(',', (string) env('PAYROLL_DEDUCT_LEAVE_TYPES', '')))),

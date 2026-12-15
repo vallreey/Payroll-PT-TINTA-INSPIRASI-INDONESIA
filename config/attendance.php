@@ -23,6 +23,9 @@ return [
     // Menit toleransi setelah work_start yang masih dihitung tepat waktu.
     'late_tolerance_minutes' => (int) env('ATTENDANCE_LATE_TOLERANCE_MINUTES', 0),
 
+    // Absensi yang tepat waktu langsung disetujui tanpa menunggu tindakan atasan.
+    'auto_approve_on_time' => (bool) env('ATTENDANCE_AUTO_APPROVE_ON_TIME', true),
+
     // Hari kerja (ISO: 1 = Senin ... 7 = Minggu). Di luar hari ini tidak ada yang dihitung "No Clock In".
     'work_days' => array_values(array_filter(array_map(
         'intval',

@@ -155,9 +155,13 @@ export function initializeProfilePhotoCropper() {
             }
 
             zoomInput.value = '1'
-            renderImage(cropViewport.clientWidth / 2, cropViewport.clientHeight / 2)
             dialog.returnValue = ''
             dialog.showModal()
+            requestAnimationFrame(() => {
+                if (dialog.open) {
+                    renderImage(cropViewport.clientWidth / 2, cropViewport.clientHeight / 2)
+                }
+            })
         }
         cropImage.onerror = () => {
             showError('Foto tidak dapat dibuka. Gunakan gambar JPG, PNG, atau WEBP.')

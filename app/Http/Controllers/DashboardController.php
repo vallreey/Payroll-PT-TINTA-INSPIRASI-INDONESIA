@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Attendance;
+use App\Models\Announcement;
 use App\Models\Department;
 use App\Models\Employee;
 use App\Models\LeaveRequest;
@@ -21,7 +22,7 @@ class DashboardController extends Controller
 {
     private const STATUSES = ['on_time', 'late', 'absent', 'leave'];
 
-    private const NOTIFICATION_TYPES = ['izin', 'cuti', 'absensi', 'gaji', 'tracking'];
+    private const NOTIFICATION_TYPES = ['izin', 'cuti', 'absensi', 'gaji', 'tracking', 'pengumuman'];
 
     private const ROWS = 6;
 
@@ -41,6 +42,12 @@ class DashboardController extends Controller
 
     private function managementDashboard(Request $request, User $user): View
     {
+        $announcements = Announcement::query()
+            ->visibleTo($user)
+            ->with(['department', 'departments', 'creator'])
+            ->latest()
+            ->limit(3)
+            ->get();
         $now = CarbonImmutable::now();
         $dayStart = $now->startOfDay();
         $cutoff = WorkCalendar::workStart($now);
@@ -203,6 +210,8 @@ class DashboardController extends Controller
             'approvalTotal' => $pendingAttendanceTotal + $pendingPayrollTotal,
             'schedules' => $schedules,
             'scheduleTotal' => $scheduleTotal,
+            'announcements' => $announcements,
+            'canManageAnnouncements' => $user->hasPermission('announcements.manage'),
         ]);
     }
 

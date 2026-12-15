@@ -5,6 +5,7 @@ use App\Http\Controllers\Admin\UserRoleController;
 use App\Http\Controllers\Admin\UserStructureController;
 use App\Http\Controllers\AttendanceController;
 use App\Http\Controllers\AttendanceRecordController;
+use App\Http\Controllers\AnnouncementController;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\Auth\RegisteredEmployeeController;
 use App\Http\Controllers\DashboardController;
@@ -50,6 +51,11 @@ Route::middleware(['auth', EnsureAccountIsActive::class])->group(function () {
 
     // Dashboard — tampilan menyesuaikan role (lihat DashboardController)
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
+    Route::get('/announcements', [AnnouncementController::class, 'index'])->name('announcements.index');
+    Route::post('/announcements', [AnnouncementController::class, 'store'])
+        ->middleware('permission:announcements.manage')->name('announcements.store');
+    Route::get('/announcements/{announcement}', [AnnouncementController::class, 'show'])
+        ->whereNumber('announcement')->name('announcements.show');
     Route::get('/notifications', [NotificationController::class, 'index'])
         ->middleware('throttle:60,1')->name('notifications.index');
     Route::get('/notifications/{notification}/open', [NotificationController::class, 'open'])
@@ -62,6 +68,8 @@ Route::middleware(['auth', EnsureAccountIsActive::class])->group(function () {
     Route::get('/attendance/export/print', [AttendanceController::class, 'exportPrint'])->middleware('permission:attendance.view')->name('attendance.export.print');
     Route::get('/attendance/{attendance}/foto/{jenis}', [AttendanceController::class, 'photo'])
         ->whereIn('jenis', ['masuk', 'keluar'])->middleware('permission:attendance.view')->name('attendance.photo');
+    Route::post('/attendance/bulk-decision', [AttendanceController::class, 'bulkDecision'])
+        ->middleware('permission:attendance.approve')->name('attendance.bulk-decision');
     Route::patch('/attendance/{attendance}/setujui', [AttendanceController::class, 'approve'])->middleware('permission:attendance.approve')->name('attendance.approve');
     Route::patch('/attendance/{attendance}/tolak', [AttendanceController::class, 'reject'])->middleware('permission:attendance.approve')->name('attendance.reject');
 
@@ -77,6 +85,8 @@ Route::middleware(['auth', EnsureAccountIsActive::class])->group(function () {
     Route::get('/employees/export/print', [EmployeeController::class, 'exportPrint'])->name('employees.export.print');
     Route::get('/employees/create', [EmployeeController::class, 'create'])->name('employees.create');
     Route::post('/employees', [EmployeeController::class, 'store'])->name('employees.store');
+    Route::get('/employees/{employee}/photo', [ProfileController::class, 'employeePhoto'])
+        ->whereNumber('employee')->name('employees.photo');
     Route::get('/employees/{employee}', [EmployeeController::class, 'show'])->name('employees.show');
     Route::get('/employees/{employee}/edit', [EmployeeController::class, 'edit'])->name('employees.edit');
     Route::put('/employees/{employee}', [EmployeeController::class, 'update'])->name('employees.update');
@@ -131,6 +141,9 @@ Route::middleware(['auth', EnsureAccountIsActive::class])->group(function () {
     Route::patch('/users/struktur/{employee}', [UserStructureController::class, 'update'])->name('users.structure.update');
 
     // Profil Saya
+    Route::get('/profile/photo', [ProfileController::class, 'photo'])
+        ->name('profile.photo');
+
     Route::get('/profile', [ProfileController::class, 'edit'])
         ->name('profile.edit');
 
@@ -154,6 +167,16 @@ Route::middleware(['auth', EnsureAccountIsActive::class])->group(function () {
 
     Route::put('/settings/jam-kerja', [SettingsController::class, 'updateWork'])
         ->name('settings.work.update');
+    Route::get('/settings/backup-data', [SettingsController::class, 'dataMaintenance'])
+        ->name('settings.data-maintenance');
+    Route::put('/settings/backup-data', [SettingsController::class, 'updateDataMaintenance'])
+        ->name('settings.data-maintenance.update');
+    Route::post('/settings/backup-data/run', [SettingsController::class, 'runBackup'])
+        ->name('settings.data-maintenance.run');
+    Route::get('/settings/penggajian', [SettingsController::class, 'payroll'])
+        ->name('settings.payroll');
+    Route::put('/settings/penggajian', [SettingsController::class, 'updatePayroll'])
+        ->name('settings.payroll.update');
 
     Route::put('/settings/absensi', [SettingsController::class, 'updateAttendance'])
         ->name('settings.attendance.update');

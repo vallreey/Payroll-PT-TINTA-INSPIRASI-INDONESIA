@@ -116,8 +116,12 @@ class LeaveIndexTest extends TestCase
         $xlsx = $this->actingAs($staff->user)->get(route('leaves.export.xlsx'));
         $xlsx->assertOk()->assertHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
         $this->assertStringStartsWith('PK', $xlsx->getContent());
+        $this->assertStringContainsString('Sakit', $xlsx->getContent());
+        $this->assertStringContainsString('Status: Menunggu', $xlsx->getContent());
+        $this->assertStringContainsString('<autoFilter ref=', $xlsx->getContent());
 
         $this->actingAs($staff->user)->get(route('leaves.export.print'))->assertOk()
-            ->assertSee('Saya Sendiri')->assertDontSee('Orang Lain');
+            ->assertSee('Saya Sendiri')->assertDontSee('Orang Lain')
+            ->assertSee('PT. Tinta Inspirasi Indonesia')->assertSee('Status: Menunggu');
     }
 }

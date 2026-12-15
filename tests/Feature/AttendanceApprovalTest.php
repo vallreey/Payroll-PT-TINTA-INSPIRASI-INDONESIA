@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Notifikasi;
 use App\Models\PengaturanAplikasi;
+use App\Support\DataMaintenanceSettings;
 use App\Support\WorkCalendar;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
@@ -52,6 +53,42 @@ class AttendanceApprovalTest extends TestCase
         $this->assertFalse($n->is_read);
     }
 
+    public function test_super_admin_can_save_daily_work_hours_and_data_cleanup_retention(): void
+    {
+        $admin = $this->makeEmployee('super_admin');
+        $dailySchedules = [];
+        foreach (range(1, 7) as $day) {
+            $dailySchedules[$day] = [
+                'work_start' => $day === 1 ? '08:00' : '09:00',
+                'work_end' => $day === 1 ? '15:00' : '16:00',
+            ];
+        }
+
+        $this->actingAs($admin->user)
+            ->put(route('settings.work.update'), [
+                'daily_schedules' => $dailySchedules,
+                'work_days' => [1, 2, 3, 4, 5],
+                'early_minutes' => 30,
+                'late_tolerance_minutes' => 10,
+            ])
+            ->assertSessionHas('success');
+
+        $settings = WorkCalendar::settings();
+        $this->assertSame('08:00', $settings['daily_schedules'][1]['work_start']);
+        $this->assertSame('09:00', $settings['daily_schedules'][2]['work_start']);
+        $this->assertSame([1, 2, 3, 4, 5], $settings['work_days']);
+
+        $this->put(route('settings.data-maintenance.update'), [
+            'automatic_backup_enabled' => 1,
+            'backup_interval_months' => 1,
+            'backup_retention_months' => 12,
+            'auto_cleanup_enabled' => 1,
+            'attendance_retention_months' => 3,
+        ])->assertSessionHas('success');
+
+        $this->assertSame(3, DataMaintenanceSettings::settings()['attendance_retention_months']);
+    }
+
     public function test_rejecting_notifies_the_employee(): void
     {
         $hrd = $this->makeEmployee('hrd');
@@ -62,6 +99,44 @@ class AttendanceApprovalTest extends TestCase
 
         $this->assertSame('rejected', $a->fresh()->status_persetujuan);
         $this->assertStringContainsString('ditolak', Notifikasi::where('id_pengguna', $staff->id_pengguna)->value('pesan'));
+    }
+
+    public function test_hrd_can_approve_all_pending_attendance_matching_the_filters(): void
+    {
+        $hrd = $this->makeEmployee('hrd');
+        $firstStaff = $this->makeEmployee('karyawan');
+        $secondStaff = $this->makeEmployee('karyawan');
+        $oldAttendance = $this->makeAttendance($secondStaff, '2026-06-21', '08:40:00');
+        $first = $this->makeAttendance($firstStaff, '2026-06-22', '08:40:00');
+        $second = $this->makeAttendance($secondStaff, '2026-06-22', '08:45:00');
+
+        $this->actingAs($hrd->user)
+            ->post(route('attendance.bulk-decision', ['date' => '2026-06-22']), ['decision' => 'approved'])
+            ->assertSessionHas('status', '2 absensi berhasil disetujui.');
+
+        $this->assertSame('approved', $first->fresh()->status_persetujuan);
+        $this->assertSame('approved', $second->fresh()->status_persetujuan);
+        $this->assertSame('pending', $oldAttendance->fresh()->status_persetujuan);
+        $this->assertSame(1, Notifikasi::where('id_pengguna', $firstStaff->id_pengguna)->count());
+        $this->assertSame(1, Notifikasi::where('id_pengguna', $secondStaff->id_pengguna)->count());
+    }
+
+    public function test_hrd_can_reject_all_pending_attendance_matching_the_filters(): void
+    {
+        $hrd = $this->makeEmployee('hrd');
+        $firstStaff = $this->makeEmployee('karyawan');
+        $secondStaff = $this->makeEmployee('karyawan');
+        $first = $this->makeAttendance($firstStaff, '2026-06-22', '09:30:00');
+        $second = $this->makeAttendance($secondStaff, '2026-06-22', '09:40:00');
+
+        $this->actingAs($hrd->user)
+            ->post(route('attendance.bulk-decision', ['date' => '2026-06-22']), ['decision' => 'rejected'])
+            ->assertSessionHas('status', '2 absensi berhasil ditolak.');
+
+        $this->assertSame('rejected', $first->fresh()->status_persetujuan);
+        $this->assertSame('rejected', $second->fresh()->status_persetujuan);
+        $this->assertSame(1, Notifikasi::where('id_pengguna', $firstStaff->id_pengguna)->count());
+        $this->assertSame(1, Notifikasi::where('id_pengguna', $secondStaff->id_pengguna)->count());
     }
 
     public function test_supervisor_can_decide_only_for_direct_reports(): void
@@ -211,6 +286,8 @@ class AttendanceApprovalTest extends TestCase
 
         $this->assertStringContainsString(route('attendance.approve', $theirs), $html, 'HRD boleh menyetujui absensi karyawan');
         $this->assertStringNotContainsString(route('attendance.approve', $own), $html, 'tidak ada tombol untuk absensi sendiri');
+        $this->assertStringContainsString('Setujui semua', $html);
+        $this->assertStringContainsString('Tolak semua', $html);
     }
 
     public function test_guest_cannot_decide(): void
