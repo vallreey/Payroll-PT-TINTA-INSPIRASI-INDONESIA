@@ -9,3 +9,5 @@ Artisan::command('inspire', function () {
 })->purpose('Display an inspiring quote');
 
 Schedule::command('leave:reset-annual-quotas')->yearlyOn(1, 1)->withoutOverlapping();
+Schedule::command('app:backup-data')->daily()->withoutOverlapping();
+Schedule::command('attendance:clean-old')->daily()->withoutOverlapping();

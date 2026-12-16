@@ -9,7 +9,7 @@ use Illuminate\Support\Collection;
 /** SDD "NotificationService": mengisi tbl_notifikasi. */
 class NotificationService
 {
-    public const TYPES = ['izin', 'cuti', 'absensi', 'gaji', 'tracking'];
+    public const TYPES = ['izin', 'cuti', 'absensi', 'gaji', 'tracking', 'pengumuman'];
 
     /**
      * @param  User|iterable<User>  $recipients

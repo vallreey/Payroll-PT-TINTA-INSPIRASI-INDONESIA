@@ -7,6 +7,7 @@ use App\Models\EmployeeDocument;
 use App\Models\LeaveSetting;
 use App\Models\User;
 use App\Models\UserRole;
+use App\Support\EmployeeDocumentTypes;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -21,7 +22,7 @@ class EmployeeService
     // Kolom tbl_karyawan yang boleh diisi dari form (kolom lain tidak pernah diambil dari request)
     private const FIELDS = [
         'nik', 'nama_lengkap', 'jabatan', 'id_departemen', 'id_atasan', 'tanggal_masuk', 'no_telepon', 'alamat',
-        'jenis_kelamin', 'tanggal_lahir', 'status_kepegawaian', 'gaji_pokok', 'sisa_cuti', 'kuota_cuti_tahunan',
+        'jenis_kelamin', 'tanggal_lahir', 'status_kepegawaian', 'gaji_pokok', 'payroll_components', 'sisa_cuti', 'kuota_cuti_tahunan',
         'nama_bank', 'no_rekening', 'nama_pemilik_rekening',
     ];
 
@@ -130,15 +131,10 @@ class EmployeeService
 
     private function storeDocuments(Employee $employee, array $documents): void
     {
-        $labels = [
-            'lamaran' => 'Lamaran Kerja',
-            'jaminan_bpkb' => 'Jaminan BPKB',
-            'jaminan_ijazah' => 'Jaminan Ijazah',
-            'kk' => 'Kartu Keluarga',
-        ];
+        $types = EmployeeDocumentTypes::settings();
 
         foreach ($documents as $key => $file) {
-            if (! isset($labels[$key]) || ! $file instanceof UploadedFile) {
+            if ($key === 'ktp' || ! isset($types[$key]) || ! $types[$key]['enabled'] || ! $file instanceof UploadedFile) {
                 continue;
             }
 
@@ -147,18 +143,34 @@ class EmployeeService
                 throw new \RuntimeException('Dokumen karyawan gagal disimpan.');
             }
 
-            $document = EmployeeDocument::query()
+            $documentQuery = EmployeeDocument::query()
                 ->where('id_karyawan', $employee->id_karyawan)
-                ->where('jenis_dokumen', $labels[$key])
-                ->first();
+                ->where(function ($query) use ($key, $types) {
+                    $query->where('type_key', $key)
+                        ->orWhere(function ($legacy) use ($key, $types) {
+                            $legacy->whereNull('type_key')
+                                ->whereIn('jenis_dokumen', array_filter([
+                                    $types[$key]['label'],
+                                    array_key_exists($key, EmployeeDocumentTypes::DEFAULTS)
+                                        ? EmployeeDocumentTypes::DEFAULTS[$key]['label']
+                                        : null,
+                                ]));
+                        });
+                });
+            $document = $documentQuery->first();
             $old = $document?->path_file;
 
             if ($document) {
-                $document->update(['path_file' => $path]);
+                $document->update([
+                    'path_file' => $path,
+                    'jenis_dokumen' => $types[$key]['label'],
+                    'type_key' => $key,
+                ]);
             } else {
                 EmployeeDocument::create([
                     'id_karyawan' => $employee->id_karyawan,
-                    'jenis_dokumen' => $labels[$key],
+                    'jenis_dokumen' => $types[$key]['label'],
+                    'type_key' => $key,
                     'path_file' => $path,
                 ]);
             }

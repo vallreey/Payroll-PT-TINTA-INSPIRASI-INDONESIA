@@ -9,7 +9,7 @@ use App\Models\Employee;
 use App\Models\User;
 use App\Services\ApprovalService;
 use App\Services\AttendanceSummary;
-use App\Support\SimpleXlsx;
+use App\Support\ExportMetadata;
 use App\Support\WorkCalendar;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
@@ -18,6 +18,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -46,6 +47,9 @@ class AttendanceController extends Controller
         }
 
         $isManager = $user->hasPermission('attendance.approve');
+        $bulkPendingCount = $isManager && ! in_array($filters['status'], ['approved', 'rejected'], true)
+            ? (clone $this->query($user, $filters))->where('tbl_absensi.status_persetujuan', 'pending')->count()
+            : 0;
         $summaryDate = $filters['date'] ?? CarbonImmutable::now()->startOfDay();
 
         return view('attendance.index', [
@@ -54,6 +58,7 @@ class AttendanceController extends Controller
             'rows' => $rows,
             'canApprove' => $canApprove,
             'filters' => $filters,
+            'exportQuery' => $this->exportQuery($filters),
             'activeFilters' => collect([$filters['date'], $filters['division'], $filters['status']])->filter()->count(),
             'departments' => $isManager ? Department::query()->orderBy('nama_departemen')->get(['id_departemen', 'nama_departemen']) : collect(),
             'summary' => $isManager ? $summary->forDate(Employee::query()->visibleTo($user), $summaryDate) : null,
@@ -61,6 +66,7 @@ class AttendanceController extends Controller
             'canRecord' => $user->employee !== null,
             'canManageAttendanceSettings' => $user->role === 'super_admin',
             'attendanceSettings' => WorkCalendar::settings(),
+            'bulkPendingCount' => $bulkPendingCount,
         ]);
     }
 
@@ -72,6 +78,59 @@ class AttendanceController extends Controller
     public function reject(Request $request, Attendance $attendance): RedirectResponse
     {
         return $this->decide($request, $attendance, 'reject');
+    }
+
+    public function bulkDecision(Request $request): RedirectResponse
+    {
+        $user = $request->user();
+        abort_unless($user->hasPermission('attendance.approve'), 403);
+
+        $data = $request->validate([
+            'decision' => ['required', Rule::in(['approved', 'rejected'])],
+        ]);
+        $filters = $this->filters($request, $user);
+
+        if (in_array($filters['status'], ['approved', 'rejected'], true)) {
+            return back()->with('error', 'Tindakan massal hanya berlaku untuk absensi yang menunggu persetujuan.');
+        }
+
+        $processed = 0;
+        $skipped = 0;
+        $pending = $this->query($user, $filters)
+            ->where('tbl_absensi.status_persetujuan', 'pending')
+            ->reorder()
+            ->orderBy('tbl_absensi.id_absensi');
+
+        $pending->chunkById(100, function ($attendances) use ($user, $data, &$processed, &$skipped): void {
+            foreach ($attendances as $attendance) {
+                if (! $this->approvals->canApprove($user, $attendance)) {
+                    $skipped++;
+
+                    continue;
+                }
+
+                try {
+                    $data['decision'] === 'approved'
+                        ? $this->approvals->approve($attendance, $user)
+                        : $this->approvals->reject($attendance, $user);
+                    $processed++;
+                } catch (AttendanceException) {
+                    $skipped++;
+                }
+            }
+        }, 'tbl_absensi.id_absensi', 'id_absensi');
+
+        if ($processed === 0) {
+            return back()->with('error', 'Tidak ada absensi menunggu persetujuan yang dapat Anda proses pada filter ini.');
+        }
+
+        $verb = $data['decision'] === 'approved' ? 'disetujui' : 'ditolak';
+        $message = "{$processed} absensi berhasil {$verb}.";
+        if ($skipped > 0) {
+            $message .= " {$skipped} absensi dilewati karena tidak dapat diproses.";
+        }
+
+        return back()->with('status', $message);
     }
 
     /** Foto bukti kehadiran. Disimpan privat; hanya yang berhak melihat karyawan tersebut yang boleh membukanya. */
@@ -93,11 +152,10 @@ class AttendanceController extends Controller
     {
         $user = $request->user();
         $filters = $this->filters($request, $user);
-
-        $rows = $this->query($user, $filters)->limit(self::EXPORT_LIMIT)->get()
-            ->map(fn (Attendance $a) => $this->exportRow($a));
-
-        $binary = SimpleXlsx::build($this->exportHeaders(), $rows, 'Absensi');
+        $rows = $this->exportRows($user, $filters);
+        $title = 'Rekap Absensi Karyawan';
+        $subtitle = ExportMetadata::filterSummary($this->exportFilters($filters));
+        $binary = ExportMetadata::spreadsheet($user, $title, $subtitle, $this->exportHeaders(), $rows, 'Absensi');
         $name = 'absensi-'.($filters['date']?->toDateString() ?? 'semua-tanggal').'.xlsx';
 
         return response($binary, 200, [
@@ -112,19 +170,15 @@ class AttendanceController extends Controller
     {
         $user = $request->user();
         $filters = $this->filters($request, $user);
+        $subtitle = ExportMetadata::filterSummary($this->exportFilters($filters));
 
-        $rows = $this->query($user, $filters)->limit(self::EXPORT_LIMIT)->get()
-            ->map(fn (Attendance $a) => $this->exportRow($a));
-
-        // Memakai halaman cetak umum (exports.table)
-        return view('exports.table', [
-            'title' => 'Rekap Absensi Karyawan',
-            'subtitle' => 'PT. Tinta Inspirasi Indonesia, tanggal: '
-                .($filters['date'] ? $filters['date']->locale('id')->translatedFormat('j F Y') : 'semua tanggal'),
-            'headers' => $this->exportHeaders(),
-            'rows' => $rows,
-            'printedBy' => $user->nama_tampil,
-        ]);
+        return ExportMetadata::printable(
+            $user,
+            'Rekap Absensi Karyawan',
+            $subtitle,
+            $this->exportHeaders(),
+            $this->exportRows($user, $filters),
+        );
     }
 
     // ---------------------------------------------------------------------
@@ -228,10 +282,14 @@ class AttendanceController extends Controller
     /** @return list<string> */
     private function exportHeaders(): array
     {
-        return ['Tanggal', 'NIK', 'Nama', 'Divisi', 'Check-in', 'Check-out', 'Status', 'Persetujuan', 'Lat masuk', 'Long masuk'];
+        return [
+            'Tanggal', 'NIK', 'Nama', 'Divisi', 'Lokasi', 'Check-in', 'Check-out',
+            'Status kehadiran', 'Status persetujuan', 'Disetujui oleh', 'Waktu persetujuan',
+            'Catatan', 'Latitude masuk', 'Longitude masuk', 'Latitude keluar', 'Longitude keluar',
+        ];
     }
 
-    /** @return list<string|null> */
+    /** @return list<string|float|null> */
     private function exportRow(Attendance $a): array
     {
         $time = fn (?string $t) => $t ? substr(str_replace(':', '.', $t), 0, 5) : null;
@@ -241,12 +299,67 @@ class AttendanceController extends Controller
             $a->employee?->nik,
             $a->employee?->nama_lengkap,
             $a->employee?->department?->nama_departemen,
+            $a->nama_lokasi,
             $time($a->jam_masuk),
             $time($a->jam_keluar),
             $a->status === 'terlambat' ? 'Late' : 'On-Time',
             ['pending' => 'Menunggu', 'approved' => 'Disetujui', 'rejected' => 'Ditolak'][$a->status_persetujuan] ?? $a->status_persetujuan,
-            (string) $a->lat_masuk,
-            (string) $a->long_masuk,
+            $a->approver?->nama_tampil,
+            $a->approved_at?->format('d-m-Y H:i'),
+            $a->keterangan,
+            $a->lat_masuk !== null ? (float) $a->lat_masuk : null,
+            $a->long_masuk !== null ? (float) $a->long_masuk : null,
+            $a->lat_keluar !== null ? (float) $a->lat_keluar : null,
+            $a->long_keluar !== null ? (float) $a->long_keluar : null,
         ];
+    }
+
+    private function exportRows(User $user, array $filters)
+    {
+        return $this->query($user, $filters)
+            ->with(['approver:id_pengguna,username,email', 'approver.employee:id_karyawan,id_pengguna,nama_lengkap'])
+            ->limit(self::EXPORT_LIMIT)
+            ->get()
+            ->map(fn (Attendance $attendance) => $this->exportRow($attendance));
+    }
+
+    /** @return array<string, string|null> */
+    private function exportFilters(array $filters): array
+    {
+        $statuses = [
+            'on_time' => 'Tepat waktu',
+            'late' => 'Terlambat',
+            'pending' => 'Menunggu persetujuan',
+            'approved' => 'Disetujui',
+            'rejected' => 'Ditolak',
+        ];
+
+        return [
+            'Tanggal' => $filters['date']?->locale('id')->translatedFormat('j F Y') ?? 'Semua tanggal',
+            'Divisi' => $filters['division']
+                ? Department::query()->whereKey($filters['division'])->value('nama_departemen')
+                : 'Semua divisi',
+            'Status' => $filters['status'] ? ($statuses[$filters['status']] ?? $filters['status']) : 'Semua status',
+            'Pencarian' => $filters['q'] !== '' ? $filters['q'] : null,
+        ];
+    }
+
+    /**
+     * The export must preserve the exact normalized filter state. An empty date is
+     * meaningful here because managers otherwise default to today.
+     *
+     * @return array<string, string|int>
+     */
+    private function exportQuery(array $filters): array
+    {
+        $query = ['date' => $filters['date']?->toDateString() ?? ''];
+
+        foreach (['division', 'status', 'q'] as $key) {
+            if ($filters[$key] !== null && $filters[$key] !== '') {
+                $query[$key] = $filters[$key];
+            }
+        }
+
+        return $query;
     }
 }

@@ -10,6 +10,7 @@ use App\Models\PengaturanAplikasi;
 use App\Models\User;
 use App\Models\UserRole;
 use App\Services\AttendanceService;
+use App\Support\WorkCalendar;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
@@ -106,6 +107,68 @@ class AttendanceRecordTest extends TestCase
         $this->assertSame('terlambat', $lateAttendance->status);
         $this->assertSame('pending', $lateAttendance->status_persetujuan);
         $this->assertSame(1, Notifikasi::where('id_pengguna', $boss->id_pengguna)->count());
+    }
+
+    public function test_admin_can_disable_auto_approval_for_on_time_attendance(): void
+    {
+        $admin = $this->makeEmployee('super_admin');
+        $boss = $this->makeEmployee('supervisor');
+
+        $this->actingAs($admin->user)
+            ->get(route('settings.work'))
+            ->assertOk()
+            ->assertSee('Setujui otomatis absensi tepat waktu');
+
+        $this->get(route('attendance.index'))
+            ->assertOk()
+            ->assertSee('Setujui otomatis absensi tepat waktu');
+
+        $this->actingAs($admin->user)
+            ->put(route('settings.work.update'), [
+                'work_start' => '09:00',
+                'work_end' => '16:00',
+                'work_days' => [1, 2, 3, 4, 5],
+                'early_minutes' => 30,
+                'late_tolerance_minutes' => 0,
+                'auto_approve_on_time' => '0',
+            ])
+            ->assertSessionHas('success');
+
+        $this->assertFalse(WorkCalendar::settings()['auto_approve_on_time']);
+
+        $employee = $this->makeEmployee('karyawan', ['id_atasan' => $boss->id_karyawan]);
+        Carbon::setTestNow('2026-06-22 09:00:00');
+        $this->checkIn($employee->user)->assertRedirect(route('attendance.record'));
+
+        $attendance = Attendance::where('id_karyawan', $employee->id_karyawan)->firstOrFail();
+        $this->assertSame('hadir', $attendance->status);
+        $this->assertSame('pending', $attendance->status_persetujuan);
+        $this->assertSame(1, Notifikasi::where('id_pengguna', $boss->id_pengguna)->count());
+    }
+
+    public function test_check_in_uses_the_schedule_for_its_weekday(): void
+    {
+        PengaturanAplikasi::setValue('work_schedule', [
+            'work_start' => '09:00',
+            'work_end' => '16:00',
+            'daily_schedules' => [
+                1 => ['work_start' => '08:00', 'work_end' => '15:00'],
+                2 => ['work_start' => '09:00', 'work_end' => '16:00'],
+            ],
+            'work_days' => [1, 2, 3, 4, 5],
+            'early_minutes' => 30,
+            'late_tolerance_minutes' => 0,
+        ]);
+
+        $monday = $this->makeEmployee();
+        Carbon::setTestNow('2026-06-22 08:00:00');
+        $this->checkIn($monday->user);
+        $this->assertSame('hadir', Attendance::where('id_karyawan', $monday->id_karyawan)->value('status'));
+
+        $tuesday = $this->makeEmployee();
+        Carbon::setTestNow('2026-06-23 09:01:00');
+        $this->checkIn($tuesday->user);
+        $this->assertSame('terlambat', Attendance::where('id_karyawan', $tuesday->id_karyawan)->value('status'));
     }
 
     public function test_time_comes_from_the_server_not_from_the_request(): void

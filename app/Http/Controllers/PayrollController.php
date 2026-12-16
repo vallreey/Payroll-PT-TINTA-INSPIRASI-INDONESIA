@@ -8,7 +8,7 @@ use App\Models\Employee;
 use App\Models\Payroll;
 use App\Models\User;
 use App\Services\PayrollService;
-use App\Support\SimpleXlsx;
+use App\Support\ExportMetadata;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -117,8 +117,9 @@ class PayrollController extends Controller
     {
         [$bulan, $tahun] = $this->period($request);
         $filters = $this->filters($request);
-        $rows = $this->exportRows($request->user(), $bulan, $tahun, $filters);
-        $binary = SimpleXlsx::build($this->exportHeaders(), $rows, 'Penggajian');
+        [$headers, $rows] = $this->exportData($request->user(), $bulan, $tahun, $filters);
+        $subtitle = ExportMetadata::filterSummary($this->exportFilters($filters, $bulan, $tahun));
+        $binary = ExportMetadata::spreadsheet($request->user(), 'Laporan Penggajian', $subtitle, $headers, $rows, 'Penggajian');
 
         return response($binary, 200, [
             'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
@@ -131,14 +132,15 @@ class PayrollController extends Controller
     {
         [$bulan, $tahun] = $this->period($request);
         $filters = $this->filters($request);
+        [$headers, $rows] = $this->exportData($request->user(), $bulan, $tahun, $filters);
 
-        return view('exports.table', [
-            'title' => 'Laporan Penggajian',
-            'subtitle' => 'PT. Tinta Inspirasi Indonesia, periode '.PayrollService::periodLabel($bulan, $tahun),
-            'headers' => $this->exportHeaders(),
-            'rows' => $this->exportRows($request->user(), $bulan, $tahun, $filters),
-            'printedBy' => $request->user()->nama_tampil,
-        ]);
+        return ExportMetadata::printable(
+            $request->user(),
+            'Laporan Penggajian',
+            ExportMetadata::filterSummary($this->exportFilters($filters, $bulan, $tahun)),
+            $headers,
+            $rows,
+        );
     }
 
     public function generate(Request $request): RedirectResponse
@@ -203,20 +205,18 @@ class PayrollController extends Controller
 
     // ---------------------------------------------------------------------
 
-    /** @return list<string> */
-    private function exportHeaders(): array
-    {
-        return ['Periode', 'NIK', 'Nama', 'Divisi', 'Gaji Pokok', 'Tunjangan', 'Potongan Cuti & Absensi', 'PPh21', 'BPJS TK', 'BPJS Kesehatan', 'Gaji Bersih', 'Status'];
-    }
-
-    /** @return list<array{0:string,1:?string,2:?string,3:?string,4:float,5:float,6:float,7:float,8:float,9:float,10:float,11:string}> */
-    private function exportRows(User $user, int $bulan, int $tahun, array $filters): array
+    /** @return array{0: list<string>, 1: list<list<string|float|null>>} */
+    private function exportData(User $user, int $bulan, int $tahun, array $filters): array
     {
         $visible = Employee::query()->visibleTo($user)->select('tbl_karyawan.id_karyawan');
         $statusLabels = ['draft' => 'Draft', 'pending_approval' => 'Diproses', 'approved' => 'Disetujui', 'rejected' => 'Ditolak', 'paid' => 'Selesai'];
 
-        return Payroll::query()
-            ->with(['employee.department:id_departemen,nama_departemen'])
+        $payrolls = Payroll::query()
+            ->with([
+                'employee.department:id_departemen,nama_departemen',
+                'approver:id_pengguna,username,email',
+                'approver.employee:id_karyawan,id_pengguna,nama_lengkap',
+            ])
             ->whereIn('tbl_penggajian.id_karyawan', $visible)
             ->where('bulan', $bulan)
             ->where('tahun', $tahun)
@@ -229,22 +229,75 @@ class PayrollController extends Controller
                     ->orWhere('nik', 'like', $like));
             })
             ->orderBy('tbl_penggajian.id_penggajian')
-            ->get()
-            ->map(fn (Payroll $payroll) => [
+            ->get();
+
+        $componentLabels = collect([
+            'uang_makan' => ['Uang makan', 'earning'],
+            'premi_kehadiran' => ['Premi kehadiran', 'earning'],
+            'potongan_absensi' => ['Potongan cuti & absensi', 'deduction'],
+            'potongan_keterlambatan' => ['Potongan keterlambatan', 'deduction'],
+        ]);
+        foreach ($payrolls as $payroll) {
+            foreach ($payroll->component_details ?? [] as $component) {
+                $key = $this->componentExportKey($component);
+                $componentLabels[$key] ??= [$component['name'], $component['category']];
+            }
+        }
+        foreach (PayrollService::settings()['components'] as $component) {
+            $componentLabels[$component['key']] ??= [$component['name'], $component['category']];
+        }
+        $hasLegacyRows = $payrolls->contains(fn (Payroll $payroll) => empty($payroll->component_details));
+        if ($hasLegacyRows) {
+            $componentLabels['tunjangan_lama'] = ['Tunjangan (data lama)', 'earning'];
+        }
+
+        $headers = ['Periode', 'NIK', 'Nama', 'Divisi', 'Gaji Pokok'];
+        foreach ($componentLabels as [$name, $category]) {
+            $headers[] = $name.' ('.($category === 'deduction' ? 'Potongan' : 'Penerimaan').')';
+        }
+        array_push($headers, 'Gaji Bersih', 'Status', 'Tanggal pembayaran', 'Penyetuju', 'Waktu persetujuan');
+
+        $rows = $payrolls->map(function (Payroll $payroll) use ($bulan, $tahun, $statusLabels, $componentLabels) {
+            $details = collect($payroll->component_details ?? [])
+                ->groupBy(fn (array $component) => $this->componentExportKey($component))
+                ->map(fn ($components) => ['amount' => $components->sum('amount')]);
+            $row = [
                 PayrollService::periodLabel($bulan, $tahun),
                 $payroll->employee?->nik,
                 $payroll->employee?->nama_lengkap,
                 $payroll->employee?->department?->nama_departemen,
                 (float) $payroll->gaji_pokok,
-                (float) $payroll->tunjangan,
-                (float) $payroll->potongan_absensi,
-                (float) $payroll->pph21,
-                (float) $payroll->bpjs_tk,
-                (float) $payroll->bpjs_kes,
+            ];
+            foreach ($componentLabels as $key => $_label) {
+                $row[] = $key === 'tunjangan_lama' && $details->isEmpty()
+                    ? (float) $payroll->tunjangan
+                    : (float) ($details->get($key)['amount'] ?? 0);
+            }
+            array_push(
+                $row,
                 (float) $payroll->gaji_bersih,
                 $statusLabels[$payroll->status] ?? $payroll->status,
-            ])
-            ->all();
+                $payroll->tanggal_bayar?->format('d-m-Y'),
+                $payroll->approver?->nama_tampil,
+                $payroll->approved_at?->format('d-m-Y H:i'),
+            );
+
+            return $row;
+        })->all();
+
+        return [$headers, $rows];
+    }
+
+    private function componentExportKey(array $component): string
+    {
+        $key = (string) ($component['key'] ?? '');
+        if (($component['source'] ?? null) !== 'employee') {
+            return $key;
+        }
+
+        $identity = mb_strtolower(trim((string) ($component['name'] ?? ''))).'|'.($component['category'] ?? 'earning');
+
+        return 'employee_special_'.substr(sha1($identity), 0, 20);
     }
 
     private function act(\Closure $action, string $success): RedirectResponse
@@ -297,6 +350,27 @@ class PayrollController extends Controller
         $status = is_string($status) && in_array($status, self::STATUS_FILTERS, true) ? $status : null;
 
         return ['division' => $division, 'status' => $status, 'q' => Str::limit(trim((string) $request->query('q', '')), 100, '')];
+    }
+
+    /** @return array<string, string|null> */
+    private function exportFilters(array $filters, int $bulan, int $tahun): array
+    {
+        $statuses = [
+            'draft' => 'Draft',
+            'pending_approval' => 'Menunggu persetujuan',
+            'approved' => 'Disetujui',
+            'rejected' => 'Ditolak',
+            'paid' => 'Dibayar',
+        ];
+
+        return [
+            'Periode' => PayrollService::periodLabel($bulan, $tahun),
+            'Divisi' => $filters['division']
+                ? Department::query()->whereKey($filters['division'])->value('nama_departemen')
+                : 'Semua divisi',
+            'Status' => $filters['status'] ? ($statuses[$filters['status']] ?? $filters['status']) : 'Semua status',
+            'Pencarian' => $filters['q'] !== '' ? $filters['q'] : null,
+        ];
     }
 
     /**

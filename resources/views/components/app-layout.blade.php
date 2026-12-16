@@ -14,6 +14,7 @@
         ['label' => 'Penggajian',         'icon' => 'payroll',    'image' => 'PenggajianIcon.png',         'route' => 'payroll.index',    'permission' => 'payroll.view'],
         ['label' => 'Izin & Cuti',        'icon' => 'leave',      'image' => 'IzinCutiIcon.png',           'route' => 'leaves.index',     'permission' => 'leaves.view'],
         ['label' => 'Tracking Lokasi',    'icon' => 'tracking',   'image' => 'TrackingLokasiIcon.png',     'route' => 'tracking.index',   'permission' => 'tracking.view'],
+        ['label' => 'Pengumuman',         'icon' => 'documents',  'image' => 'DashboardIcon.png',         'route' => 'announcements.index', 'roles' => null],
         ['label' => 'Manajemen Pengguna', 'icon' => 'users',      'image' => 'ManajemenPenggunaIcon.png', 'route' => 'users.index',      'roles' => ['super_admin']],
         ['label' => 'Pengaturan',         'icon' => 'settings',   'image' => 'SettingsIcon.png',           'route' => 'settings.index',   'roles' => null],
     ];

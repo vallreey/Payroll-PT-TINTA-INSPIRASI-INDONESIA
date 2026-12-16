@@ -107,7 +107,7 @@ class NotificationsTest extends TestCase
             'judul' => 'Absensi menunggu persetujuan',
             'pesan' => 'Budi Santoso check-in pukul 14:34 (terlambat).',
             'tipe' => 'absensi',
-            'url' => route('attendance.index', [], false),
+            'url' => route('attendance.index', ['status' => 'pending'], false),
         ]);
         $targetUrl = route('attendance.index', [
             'date' => $attendance->tanggal,
@@ -148,6 +148,29 @@ class NotificationsTest extends TestCase
         $this->actingAs($employee->user)
             ->get(route('notifications.open', $notification))
             ->assertRedirect($targetUrl);
+    }
+
+    public function test_unmatched_old_attendance_notification_falls_back_to_its_creation_date(): void
+    {
+        $owner = $this->makeEmployee('karyawan')->user;
+        $notification = Notifikasi::create([
+            'id_pengguna' => $owner->id_pengguna,
+            'judul' => 'Info absensi lama',
+            'pesan' => 'Riwayat absensi sebelumnya.',
+            'tipe' => 'absensi',
+            'url' => route('attendance.index', ['status' => 'pending'], false),
+        ]);
+        $notification->forceFill(['created_at' => '2026-06-21 08:00:00'])->save();
+        $targetUrl = route('attendance.index', [
+            'status' => 'pending',
+            'date' => '2026-06-21',
+        ], false);
+
+        $this->actingAs($owner)
+            ->get(route('notifications.open', $notification))
+            ->assertRedirect($targetUrl);
+
+        $this->assertSame($targetUrl, $notification->fresh()->url);
     }
 
     public function test_legacy_leave_notification_opens_and_updates_the_matching_request(): void

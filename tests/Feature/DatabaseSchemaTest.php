@@ -35,9 +35,11 @@ class DatabaseSchemaTest extends TestCase
             'tbl_kategori_izin_cuti' => ['id_kategori', 'id_jenis', 'nama', 'potong_kuota', 'wajib_dokumen_setelah_hari', 'aktif'],
             'tbl_pengaturan_izin_cuti' => ['id_pengaturan', 'kuota_tahunan_default', 'batas_hari_mundur', 'batas_rentang_hari', 'ukuran_dokumen_maks_kb'],
             'tbl_penggajian' => ['id_penggajian', 'id_karyawan', 'bulan', 'tahun', 'gaji_pokok', 'tunjangan', 'potongan_absensi',
-                'pph21', 'bpjs_tk', 'bpjs_kes', 'gaji_bersih', 'status', 'tanggal_bayar', 'created_at'],
+                'pph21', 'bpjs_tk', 'bpjs_kes', 'gaji_bersih', 'component_details', 'status', 'tanggal_bayar', 'created_at'],
             'tbl_tracking_lokasi' => ['id_tracking', 'id_karyawan', 'tanggal', 'waktu', 'latitude', 'longitude', 'keterangan', 'created_at'],
             'tbl_notifikasi' => ['id_notifikasi', 'id_pengguna', 'judul', 'pesan', 'tipe', 'is_read', 'created_at'],
+            'tbl_pengumuman' => ['id_pengumuman', 'judul', 'isi', 'target', 'id_departemen', 'dibuat_oleh', 'created_at', 'updated_at'],
+            'tbl_pengumuman_departemen' => ['id_pengumuman', 'id_departemen'],
             'tbl_dokumen_karyawan' => ['id_dokumen', 'id_karyawan', 'jenis_dokumen', 'path_file'],
         ];
 
@@ -48,7 +50,7 @@ class DatabaseSchemaTest extends TestCase
 
         // Tabel nama lama tidak boleh tersisa
         foreach (['users', 'employees', 'attendances', 'leave_requests', 'payrolls', 'departments', 'notifications',
-            'tbl_layanan', 'tbl_pekerjaan', 'tbl_pengumuman', 'tbl_jadwal', 'tbl_peserta_jadwal', 'tbl_tugas'] as $old) {
+            'tbl_layanan', 'tbl_pekerjaan', 'tbl_jadwal', 'tbl_peserta_jadwal', 'tbl_tugas'] as $old) {
             $this->assertFalse(Schema::hasTable($old), "Tabel {$old} seharusnya tidak ada (bukan bagian SDD)");
         }
     }
@@ -127,7 +129,7 @@ class DatabaseSchemaTest extends TestCase
         $payroll->recalculate();
         $payroll->save();
 
-        $this->assertEquals(5200000.00, $payroll->fresh()->gaji_bersih);
+        $this->assertEquals(5400000.00, $payroll->fresh()->gaji_bersih);
         $this->assertSame('draft', $payroll->fresh()->status);
 
         $this->expectException(UniqueConstraintViolationException::class);
