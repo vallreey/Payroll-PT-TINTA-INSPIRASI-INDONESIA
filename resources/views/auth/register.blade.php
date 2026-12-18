@@ -85,14 +85,13 @@
                         @enderror
                     </div>
 
-                    {{-- Ingat saya + Lupa password --}}
+                    {{-- Ingat saya --}}
                     <div class="auth-register-options">
                         <label for="remember">
                             <input id="remember" type="checkbox" name="remember"
                                    class="auth-checkbox">
                             <span>Ingat Saya</span>
                         </label>
-                        <a href="{{ route('password.request') }}">Lupa Password?</a>
                     </div>
 
                     {{-- Submit --}}
